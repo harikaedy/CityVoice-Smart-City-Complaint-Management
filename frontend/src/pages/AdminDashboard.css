@@ -1,0 +1,202 @@
+/* Admin dashboard page layout. Colors come from styles/tokens.css. */
+.adm-page {
+  /* Self-contained: don't inherit the global (citizen/Vite) theme. */
+  color-scheme: light;
+  /* Rendered inside the shared Layout's flex-column <main>: fill it. */
+  flex: 1 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--cv-bg);
+  color: var(--cv-text);
+  font-family: var(--cv-font);
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-align: left;
+}
+
+.adm-page *,
+.adm-page *::before,
+.adm-page *::after {
+  box-sizing: border-box;
+}
+
+.adm-page__inner {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: var(--cv-space-5) var(--cv-space-5) var(--cv-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cv-space-5);
+}
+
+/* ---------- Header ---------- */
+.adm-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--cv-space-4);
+  flex-wrap: wrap;
+}
+
+.adm-header__eyebrow {
+  margin: 0 0 var(--cv-space-1);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cv-accent);
+}
+
+.adm-header__title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--cv-primary);
+}
+
+.adm-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--cv-space-4);
+  flex-wrap: wrap;
+}
+
+.adm-header__updated {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cv-space-1) var(--cv-space-2);
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--cv-text);
+}
+
+.adm-header__updated time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.adm-header__auto {
+  color: var(--cv-text-muted);
+  font-size: 0.8125rem;
+}
+
+.adm-header__auto::before {
+  content: '·';
+  margin-right: var(--cv-space-2);
+}
+
+.adm-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cv-status-resolved);
+  box-shadow: 0 0 0 0 var(--cv-status-resolved);
+  animation: adm-live 2s ease-out infinite;
+}
+
+.adm-live-dot.is-paused {
+  background: var(--cv-status-progress);
+  animation: none;
+}
+
+@keyframes adm-live {
+  0% {
+    box-shadow: 0 0 0 0 var(--cv-low-bg);
+  }
+  70% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* ---------- Stale-data banner ---------- */
+.adm-banner {
+  padding: var(--cv-space-2) var(--cv-space-4);
+  border: 1px solid var(--cv-high);
+  border-radius: var(--cv-radius-sm);
+  background: var(--cv-high-bg);
+  color: var(--cv-text);
+  font-size: 0.875rem;
+}
+
+/* ---------- Charts ---------- */
+.adm-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--cv-space-4);
+  align-items: stretch;
+}
+
+/* ---------- Table card ---------- */
+.adm-table-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cv-space-4);
+}
+
+.adm-table-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--cv-space-3);
+  flex-wrap: wrap;
+}
+
+.adm-table-card__head .adm-card__hint {
+  margin-top: 2px;
+}
+
+.adm-table-card__table {
+  min-width: 0;
+}
+
+.adm-table-card .adm-pagination {
+  padding-top: 0;
+}
+
+/* ---------- Error boundary fallbacks ---------- */
+/* The toast boundary sits outside .adm-page__inner; line its fallback up
+   with the rest of the dashboard. */
+.adm-page > .cv-errb {
+  width: calc(100% - 2 * var(--cv-space-5));
+  max-width: calc(1400px - 2 * var(--cv-space-5));
+  margin: 0 auto var(--cv-space-6);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1024px) {
+  .adm-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .adm-page__inner {
+    padding: var(--cv-space-4) var(--cv-space-4) var(--cv-space-5);
+    gap: var(--cv-space-4);
+  }
+
+  .adm-header__title {
+    font-size: 1.4rem;
+  }
+
+  .adm-header__actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .adm-card {
+    padding: var(--cv-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-live-dot {
+    animation: none;
+  }
+}

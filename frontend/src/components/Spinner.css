@@ -1,0 +1,16 @@
+.cv-spinner {
+  display: inline-block;
+  flex: none;
+  width: var(--cv-spinner-size, 20px);
+  height: var(--cv-spinner-size, 20px);
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  animation: cv-spin 0.8s linear infinite;
+}
+
+@keyframes cv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

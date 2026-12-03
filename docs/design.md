@@ -3,7 +3,7 @@
 **Problem statement:** N-SG-12 (Smart Public Complaint Management) · NIRAL Hackathon 2026
 **Date:** 2026-12-03
 **Constraints:** software-only · playing to win · 1–2 people · **< 10 hours**
-**Related:** [`features.md`](./features.md) — full feature backlog (stretch + post-hackathon)
+**Related:** [`features.md`](./features.md) — full feature backlog (stretch + post-hackathon) · [`fault-tolerance.md`](./fault-tolerance.md) — failure modes + fault-tolerance TODO
 
 ---
 
@@ -24,10 +24,12 @@ categorized, prioritized, and routed in ~2 seconds, then flow across a live admi
 - Admin: see a triaged dashboard, filter, update status, resolve.
 - Visible AI doing real work on stage.
 - Seeded with ~15 realistic complaints so nothing looks empty.
+- **Google sign-in (added 2026-12-03, scope change):** citizens and admins sign in with
+  Google; admins come from an `ADMIN_EMAILS` allowlist. See §14.
 
 **Non-goals (deliberately out)**
-- Auth/login, real maps, email/SMS notifications, duplicate detection (first to cut),
-  photo AI analysis, multi-city, mobile app.
+- Real maps, email/SMS notifications, duplicate detection (first to cut),
+  photo AI analysis, multi-city, mobile app. *(Auth was a non-goal until the scope change above.)*
 - These are captured for later in [`features.md`](./features.md).
 
 **Anti-goal (failure even if it runs):** a plain CRUD form + table with no visible
@@ -150,3 +152,30 @@ Complaint {
 4. (5–7h) Admin dashboard: table, filters, status PATCH, KPI row.
 5. (7–9h) Charts + seed data + polish (loading/empty states).
 6. (9–10h) Demo rehearsal + (optional) deploy.
+
+## 14. Authentication — Google sign-in (scope change, 2026-12-03)
+
+**Flow:** frontend renders the Google Identity Services button → receives a Google ID token →
+`POST /api/v1/auth/google {credential}` → backend verifies the token with Google (audience =
+`GOOGLE_CLIENT_ID`, issuer = Google, `email_verified`) → upserts a `users` doc → sets an
+**httpOnly session cookie** `cv_session` (HS256 JWT, 8 h, claims: user id, email, role). The
+frontend never stores tokens. The Client ID is served to the frontend by
+`GET /api/v1/auth/config`, so it lives only in `backend/.env`.
+
+**Roles:** recomputed at every login: `admin` if the email is in `ADMIN_EMAILS`, else `citizen`.
+
+**Authorization**
+
+| Endpoint | Citizen | Admin |
+|----------|:---:|:---:|
+| `POST /complaints` (stores the owner) | yes | yes |
+| `GET /me/complaints` | own | own |
+| `GET /complaints/{id}` (Track) | own only (others → 404) | all |
+| `GET /complaints`, `PATCH /complaints/{id}`, `GET /stats` | 403 | yes |
+
+**Decisions**
+- Track requires sign-in and is owner-scoped, because sequential ticket IDs would otherwise be
+  enumerable. A non-owner gets 404 (not 403) so existence isn't leaked.
+- CSRF: `SameSite=Lax` cookie + JSON-only API. `Secure` flag via `COOKIE_SECURE` in prod.
+- Demo fallback: `AUTH_DEV_LOGIN=true` enables `POST /auth/dev-login` (email-only). **Off by
+  default**; never enable in a real deployment.

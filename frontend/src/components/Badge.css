@@ -1,0 +1,78 @@
+.cv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cv-space-2);
+  padding: var(--cv-space-1) var(--cv-space-3);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.cv-badge__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.cv-badge--lg {
+  padding: var(--cv-space-2) var(--cv-space-4);
+  font-size: 1rem;
+}
+
+.cv-badge--lg .cv-badge__dot {
+  width: 10px;
+  height: 10px;
+}
+
+/* Urgency */
+.cv-badge--critical {
+  color: var(--cv-critical);
+  background: var(--cv-critical-bg);
+  border-color: color-mix(in srgb, var(--cv-critical) 30%, transparent);
+}
+
+.cv-badge--critical .cv-badge__dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cv-critical) 25%, transparent);
+}
+
+.cv-badge--high {
+  color: var(--cv-high);
+  background: var(--cv-high-bg);
+  border-color: color-mix(in srgb, var(--cv-high) 30%, transparent);
+}
+
+.cv-badge--low {
+  color: var(--cv-low);
+  background: var(--cv-low-bg);
+  border-color: color-mix(in srgb, var(--cv-low) 30%, transparent);
+}
+
+/* Status */
+.cv-badge--status-new {
+  color: var(--cv-status-new);
+  background: var(--cv-status-new-bg);
+  border-color: color-mix(in srgb, var(--cv-status-new) 30%, transparent);
+}
+
+.cv-badge--status-progress {
+  color: var(--cv-status-progress);
+  background: var(--cv-status-progress-bg);
+  border-color: color-mix(in srgb, var(--cv-status-progress) 30%, transparent);
+}
+
+.cv-badge--status-resolved {
+  color: var(--cv-status-resolved);
+  background: var(--cv-status-resolved-bg);
+  border-color: color-mix(in srgb, var(--cv-status-resolved) 30%, transparent);
+}
+
+.cv-badge--neutral {
+  color: var(--cv-text-muted);
+  background: var(--cv-bg);
+  border-color: var(--cv-border);
+}

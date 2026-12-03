@@ -1,0 +1,163 @@
+.confirmation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cv-space-5);
+}
+
+.confirmation h1:focus {
+  outline: none;
+}
+
+/* ---------- Success + ticket ---------- */
+.confirm-hero {
+  text-align: center;
+  padding: var(--cv-space-6) var(--cv-space-5);
+  background: var(--cv-surface);
+  border: 1px solid var(--cv-border);
+  border-radius: var(--cv-radius);
+  box-shadow: var(--cv-shadow);
+}
+
+.confirm-hero__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--cv-low-bg);
+  color: var(--cv-low);
+  margin-bottom: var(--cv-space-3);
+  animation: cv-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes cv-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.confirm-hero h1 {
+  font-size: 2rem;
+  color: var(--cv-primary);
+}
+
+.confirm-hero__lead {
+  margin: var(--cv-space-2) auto 0;
+  max-width: 52ch;
+  color: var(--cv-text-muted);
+  font-size: 1.05rem;
+}
+
+.ticket {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--cv-space-2);
+  margin-top: var(--cv-space-5);
+  padding: var(--cv-space-4) var(--cv-space-6);
+  border: 2px dashed color-mix(in srgb, var(--cv-primary) 35%, var(--cv-border));
+  border-radius: var(--cv-radius);
+  background: color-mix(in srgb, var(--cv-primary) 4%, var(--cv-surface));
+  max-width: 100%;
+}
+
+.ticket__label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cv-text-muted);
+}
+
+.ticket__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--cv-space-3);
+}
+
+.ticket__id {
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--cv-primary);
+  overflow-wrap: anywhere;
+}
+
+.ticket__row .cv-copy__status {
+  min-width: 0;
+}
+
+.ticket__hint {
+  font-size: 0.875rem;
+  color: var(--cv-text-muted);
+}
+
+/* ---------- Original complaint ---------- */
+.original__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cv-space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--cv-space-3);
+}
+
+.original__head h2 {
+  font-size: 1.15rem;
+}
+
+.original__text {
+  margin: 0;
+  padding: var(--cv-space-3) var(--cv-space-4);
+  border-left: 4px solid var(--cv-border);
+  background: var(--cv-bg);
+  border-radius: 0 var(--cv-radius-sm) var(--cv-radius-sm) 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.original__meta {
+  list-style: none;
+  margin: var(--cv-space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cv-space-2) var(--cv-space-5);
+  color: var(--cv-text-muted);
+  font-size: 0.95rem;
+}
+
+.original__meta li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cv-space-2);
+}
+
+.original__meta svg {
+  flex: none;
+}
+
+.confirmation__actions {
+  margin-top: 0;
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .confirm-hero {
+    padding: var(--cv-space-5) var(--cv-space-4);
+  }
+
+  .ticket {
+    padding: var(--cv-space-4);
+    width: 100%;
+  }
+}

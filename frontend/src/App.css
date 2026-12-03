@@ -1,0 +1,98 @@
+/* Shared page-level layout used by the citizen pages. */
+
+.page {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--cv-space-6) var(--cv-space-5);
+}
+
+.page--narrow {
+  max-width: 760px;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: var(--cv-space-5) var(--cv-space-4);
+  }
+}
+
+.page-header {
+  margin-bottom: var(--cv-space-5);
+}
+
+.page-header h1 {
+  font-size: 2rem;
+}
+
+.page-header p {
+  margin-top: var(--cv-space-2);
+  color: var(--cv-text-muted);
+  font-size: 1.05rem;
+}
+
+.page-eyebrow {
+  display: inline-block;
+  margin-bottom: var(--cv-space-2);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cv-accent);
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cv-space-3);
+  margin-top: var(--cv-space-5);
+}
+
+@media (max-width: 480px) {
+  .page-actions .cv-btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* Empty / message state (not-found, missing data). */
+.empty-state {
+  text-align: center;
+  padding: var(--cv-space-6) var(--cv-space-5);
+}
+
+.empty-state__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: var(--cv-space-4);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--cv-primary) 8%, var(--cv-surface));
+  color: var(--cv-primary);
+}
+
+.empty-state h1,
+.empty-state h2 {
+  font-size: 1.6rem;
+}
+
+.empty-state p {
+  margin: var(--cv-space-2) auto 0;
+  max-width: 46ch;
+  color: var(--cv-text-muted);
+}
+
+.empty-state .page-actions {
+  justify-content: center;
+}
+
+/* Suspense fallback for lazily loaded routes (e.g. /admin) */
+.page-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cv-space-3);
+  min-height: 40vh;
+  color: var(--cv-text-muted);
+}
