@@ -52,7 +52,13 @@ Light and dark themes are required, and the default must **follow the device**.
 ## 3. Constraints
 
 - **Frontend:** React 19, Vite 8, react-router 7. The **backend API stays v1-compatible**; this design only *adds* endpoints and fields (§11).
-- **The demo runs from `localhost:5173`** or an https dev tunnel. GPS needs a secure context: https, or localhost.
+- **Demo setup (decided): judges use their own phones through a *persistent* VS Code dev tunnel.** It's the same https URL every time, e.g. `https://<id>-5173.<region>.devtunnels.ms`, and it gives a secure context, so GPS works. It needs this one-time configuration:
+  - Add the tunnel origin to **Google OAuth → Authorized JavaScript origins**, keeping `http://localhost:5173`.
+  - Set `server.allowedHosts: ['.devtunnels.ms']` and an HMR `clientPort: 443` in `vite.config.js`.
+  - Set `COOKIE_SECURE=true`. Browsers treat `localhost` as secure, so local work still works.
+  - Requests stay same-origin through the Vite proxy, so no CORS change is needed.
+  - The official dashboard header gets a **"Show QR"** action that displays the tunnel URL, so judges can scan it.
+  - Laptop use at `localhost:5173` keeps working.
 - **Free AI quota:** Groq allows about 1,000 requests/day, plus the Gemini and Mistral free tiers.
 - **OpenStreetMap Nominatim usage policy:** at most 1 request/second, a valid application User-Agent, and caching.
 - **Performance budget:**
@@ -188,7 +194,7 @@ Officials can also jump to Overview, Complaints or Analytics, and filter by stat
 ```
 1. **Description:** at least 10 characters, with a live counter. A Tamil/English hint is shown. It autosaves to `sessionStorage` (the existing `useSubmitDraft` hook is kept).
 2. **Location:** see §7.3. The location field shows the resolved area name, and the coordinates are kept when available.
-3. **AI preview (§10):** after a **1.2 s pause** in typing, once the description has **≥ 20 characters**, a small preview card animates in. It shows topic, urgency, department and which AI provider answered. If the preview fails, the card says *"AI will categorise it right after you submit"*, and nothing blocks the citizen.
+3. **AI preview (§10):** after a **1.2 s pause** in typing (or when the box loses focus), once the description has **≥ 20 characters**, a small preview card animates in. A new preview is requested **only if the text changed materially** since the last one (≥ 20 characters or ≥ 15 % different), and **at most 3 per draft**. It shows topic, urgency, department and which AI provider answered. If the preview fails, the card says *"AI will categorise it right after you submit"*, and nothing blocks the citizen.
 4. **Submit:**
    - **Signed in:** it submits immediately with the existing Idempotency-Key, plus the `previewId` (so there's no second AI wait).
    - **Signed out:** a **sign-in dialog** opens over the form with the Google button. After a successful sign-in it **auto-submits** the same draft and key. If the dialog is closed, the draft stays.
@@ -205,7 +211,9 @@ Officials can also jump to Overview, Complaints or Analytics, and filter by stat
   - A **live timeline** (New → In Progress → Resolved, with timestamps). While triage is pending, it re-checks every 15 s, as today.
   - The AI triage card, and a **mini map** if coordinates exist.
   - A **Share** menu: create a link, copy it, revoke it.
-- **Public share page** `/s/:token`: shows only the ticket ID, topic, urgency, status, the timeline and the area name. It never shows the description owner or the exact coordinates. *My call:* coordinates are rounded to 2 decimals (about 1 km) on public pages.
+- **Public share page** `/s/:token` shows **exactly**: the ticket ID, topic, department, urgency, status, the status timeline (statuses and dates), the area name, and the filed date.
+  - It **never** shows the description, the AI summary (a paraphrase of the description that could contain personal details), the owner's identity, the photo URL, or coordinates. **No map** appears on public pages, so the map chunk isn't loaded there.
+  - The `GET /share/{token}` response contains only those fields. A test asserts that nothing else leaks.
 
 ### 7.3 Location input (four ways)
 | Way | How it works |
@@ -242,7 +250,10 @@ Officials can also jump to Overview, Complaints or Analytics, and filter by stat
   - **Admins/officials:** when a new **Critical** complaint arrives. *My call*: all new complaints would be too noisy.
 - **Delivery:** polling `GET /notifications/unread-count` every 30 s, and whenever the tab regains focus. The list itself loads only when the bell is opened.
 - **Toasts (sonner):** every action confirms or fails with a short toast, e.g. "Status updated · Undo".
-  - **Undo** is offered for **status changes for 6 s**: it sends the reverse transition if it's allowed.
+  - **Undo for status changes is "delayed commit"**, like Gmail's undo-send. The new status shows immediately, and the toast says "Marked In Progress · Undo" with a 5 s countdown. The `PATCH` is only sent when the countdown ends.
+    - Undo within 5 s cancels it locally. **Nothing reaches the server**, so there's no backward transition, no extra `statusHistory` entry and no citizen notification.
+    - The pending change is sent **immediately** if the drawer closes, the route changes, another status change starts, or the page is being left. For leaving, it uses `fetch(..., {keepalive: true})` on `pagehide`, so a change is never lost.
+    - This works for every allowed transition and needs **no backend rule change**.
   - Errors show what to do next.
 
 ## 8. Friction rules (apply everywhere)
@@ -273,7 +284,12 @@ Officials can also jump to Overview, Complaints or Analytics, and filter by stat
 ## 10. AI preview (backend)
 `POST /api/v1/triage/preview { description }` returns `{ previewId, category, department, urgency, summary, provider }`.
 
-- **Sign-in isn't required**, because preview happens before sign-in, so it's **rate limited per IP**: 6/minute and 60/day (*my call*). It returns `429` with `Retry-After`; the UI then simply hides the preview.
+- **Sign-in isn't required**, because preview happens before sign-in. So it's **rate limited per device, not per IP.** Behind the Vite proxy and the tunnel, every request arrives from the same IP, so an IP limit would effectively be global.
+  - **Device identity:** an anonymous **device cookie** `cv_did` (random, httpOnly, 1 year) is set on first visit. When the user is signed in, their **user id** is counted too.
+  - **Limits:** **10/minute and 100/day per device**, plus a **global daily ceiling** (default 600, kept well below the free AI quotas) that protects the provider quota even if cookies are cleared.
+  - **Counters live in MongoDB** (`rate_limits`, TTL-indexed), so they hold across several API processes.
+  - **Over the limit:** the API returns `429` with `Retry-After`, and the UI simply hides the preview (submit still triages as normal).
+  - The same limiter protects `/geo/reverse` and `/geo/parse-maps-link`.
 - **The minimum description is 20 characters.** The result is stored in `triage_previews` with `{previewId, descriptionHash, triage, createdAt}`, and a **TTL of 15 min**.
 - **The client caches** results by description hash, so editing back to the same text doesn't call the AI again.
 - **`POST /complaints` accepts an optional `previewId`.** The server **reuses the stored triage** if:
@@ -282,7 +298,7 @@ Officials can also jump to Overview, Complaints or Analytics, and filter by stat
   - its `descriptionHash` matches the submitted description.
 
   Otherwise it triages as today. **The client never supplies triage results itself**, so they can't be forged.
-- **Quota effect:** at most one preview per pause, and the submit reuses it. A typical report costs **one AI call** in total, the same as today.
+- **Quota effect:** typically **1–2 AI calls per report** (at most 3 previews, the submit reuses the last), against 1 today. The server also caches previews by description hash, so an identical text never calls the AI twice.
 
 ## 11. Backend additions (contract v1, additive only)
 | Endpoint / change | Purpose |
@@ -294,6 +310,9 @@ Officials can also jump to Overview, Complaints or Analytics, and filter by stat
 | `GET /api/v1/notifications?limit=` · `GET /notifications/unread-count` · `POST /notifications/{id}/read` · `POST /notifications/read-all` | §7.5. A `notifications` collection `{userId, type, ticketId, titleKey, params, readAt, createdAt}`, with a TTL of 90 days. The **outbox `NotificationHandler`** creates them, replacing today's logging stub. `titleKey` + `params` let the frontend translate the text. |
 | `POST /api/v1/complaints/{id}/share` · `DELETE …/share` · `GET /api/v1/share/{token}` | §7.2. The owner can create a link and revoke it. The token is a 128-bit random URL-safe string. The public view is read-only and limited. |
 | `GET /api/v1/stats/public` | Live city stats for the signed-out home: totals, resolved %, average triage time. Aggregates only; cached for 60 s. |
+| `GET /api/v1/complaints` + `q`, `sort` | Official search and sort. `q` matches the **ticket ID** (exact or prefix) or a case-insensitive match on **AI summary / location** (no text index, because Tamil tokenisation is poor). `sort` is `newest` (default), `oldest` or `urgency`. |
+| `GET /api/v1/me/complaints` + `status` | Status filter for the Mine chips. Search in Mine happens **in the frontend** over the user's own (few) complaints. |
+| Device cookie `cv_did` + `rate_limits` collection | §10 limiter, also used by the geo endpoints |
 
 All of these follow the existing layers: routes → services → repositories, pydantic schemas, `{detail, code}` errors.
 
@@ -354,3 +373,9 @@ All of these follow the existing layers: routes → services → repositories, p
 | 20 | Nominatim is called through a backend proxy with a cache and a 1 request/second limit | Coordinator's call |
 | 21 | No new data-fetching library; extend `client.js` with small hooks | Coordinator's call |
 | 22 | Default language is `ta` when the browser language is Tamil, else `en`; machine-drafted, team-reviewed Tamil | Coordinator's call |
+| 23 | Demo: judges' phones through a **persistent dev tunnel URL** registered in Google OAuth; `COOKIE_SECURE=true`; a "Show QR" action | User |
+| 24 | Undo = **delayed commit** (5 s, flushed on close, navigation or `pagehide` with keepalive); no backend rule change | Coordinator's call |
+| 25 | Rate limits per **device cookie** (+ user id), counters in MongoDB, a global daily AI ceiling; not per IP | Coordinator's call |
+| 26 | Preview only on a material change, at most 3 per draft; typically 1–2 AI calls per report | Coordinator's call |
+| 27 | Public share page: no description, AI summary, owner, photo or coordinates; no map | Coordinator's call |
+| 28 | Official search and sort on the backend (`q` = ticket ID or summary/location regex, `sort`); Mine search on the frontend + a backend `status` filter | Coordinator's call |
