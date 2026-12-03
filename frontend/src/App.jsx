@@ -1,8 +1,10 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
+import { ErrorBoundary } from './components/ErrorBoundary.jsx'
 import { Layout } from './components/Layout.jsx'
 import { NotFound } from './components/NotFound.jsx'
 import { Spinner } from './components/Spinner.jsx'
+import { lazyWithRetry } from './components/lazyWithRetry.js'
 import { RequireAdmin } from './components/auth/RequireAdmin.jsx'
 import { RequireAuth } from './components/auth/RequireAuth.jsx'
 import Landing from './pages/Landing.jsx'
@@ -14,7 +16,9 @@ import MyComplaints from './pages/MyComplaints.jsx'
 import './App.css'
 
 // Admin pulls in recharts (~500 kB); split it so citizen pages stay light.
-const AdminDashboard = lazy(() => import('./pages/AdminDashboard.jsx'))
+// A failed chunk fetch is retried once; if it still fails (stale build after a
+// redeploy), the boundary below offers a reload.
+const AdminDashboard = lazyWithRetry(() => import('./pages/AdminDashboard.jsx'))
 
 function AdminFallback() {
   return (
@@ -45,9 +49,11 @@ export default function App() {
             path="admin"
             element={
               <RequireAdmin>
-                <Suspense fallback={<AdminFallback />}>
-                  <AdminDashboard />
-                </Suspense>
+                <ErrorBoundary variant="page" title="Admin dashboard">
+                  <Suspense fallback={<AdminFallback />}>
+                    <AdminDashboard />
+                  </Suspense>
+                </ErrorBoundary>
               </RequireAdmin>
             }
           />

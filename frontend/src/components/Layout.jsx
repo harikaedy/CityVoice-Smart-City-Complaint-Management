@@ -1,4 +1,5 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { ErrorBoundary } from './ErrorBoundary.jsx'
 import { BrandMark } from './Icons.jsx'
 import { LogOutIcon } from './auth/AuthIcons.jsx'
 import { Avatar } from './auth/Avatar.jsx'
@@ -15,6 +16,7 @@ const ADMIN_NAV = [{ to: '/admin', label: 'Admin dashboard' }]
 
 export function Layout() {
   const { user, status, signOut } = useAuth()
+  const { pathname } = useLocation()
   const isAdmin = user?.role === 'admin'
   const nav = user ? [...SIGNED_IN_NAV, ...(isAdmin ? ADMIN_NAV : [])] : []
 
@@ -82,7 +84,11 @@ export function Layout() {
       </header>
 
       <main id="main" className="site-main" tabIndex={-1}>
-        <Outlet />
+        {/* A crashing page shows a fallback here; header and nav stay usable,
+            and navigating elsewhere clears the error. */}
+        <ErrorBoundary variant="page" resetKeys={[pathname]}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
 
       <footer className="site-footer">
