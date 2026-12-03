@@ -25,7 +25,11 @@ _secret_lock = threading.Lock()
 
 
 def session_secret(settings: Settings) -> str:
-    """The configured secret, or one random per-process secret (warned once)."""
+    """The configured secret, or one random per-process secret (warned once).
+
+    The random fallback only ever happens in development: with
+    ENVIRONMENT=production, Settings refuses to load without SESSION_SECRET.
+    """
     if settings.session_secret:
         return settings.session_secret
     global _ephemeral_secret
