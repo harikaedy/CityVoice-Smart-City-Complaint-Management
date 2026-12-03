@@ -34,8 +34,11 @@ async function request(path, options = {}) {
  * Complaint shape:
  * { ticketId, description, location, photoUrl, category, department, urgency,
  *   aiSummary, status, statusHistory: [{status, at}], createdAt, updatedAt,
- *   triage: { source: 'ai' | 'fallback', pending: boolean, attempts: number, updatedAt } }
+ *   triage: { source: 'ai' | 'fallback', provider: string | null, pending: boolean,
+ *             attempts: number, updatedAt } }
  *
+ * triage.provider -> which AI answered ('groq', 'gemini', 'mistral', ...); null
+ *                    for fallback results and complaints created before it existed.
  * triage.pending === true  -> AI was unavailable; the complaint is saved with a
  *                             fallback category and will be re-triaged automatically.
  * triage.source === 'fallback' && !pending -> AI gave up; category is the fallback.
