@@ -20,13 +20,13 @@ import httpx
 import pytest
 from mongomock_motor import AsyncMongoMockClient
 
-from app.api.deps import get_geocoder, get_mongo, get_redirect_fetch
+from app.api.deps import get_geocoder, get_image_store, get_mongo, get_redirect_fetch
 from app.core.config import Settings, get_settings
 from app.core.database import MongoManager, ensure_indexes
 from app.main import create_app
 from app.services import triage_service
 from app.services.stats_service import public_stats_cache
-from tests.helpers import ADMIN_EMAIL, FakeAI, FakeGeocoder, FakeRedirects
+from tests.helpers import ADMIN_EMAIL, FakeAI, FakeGeocoder, FakeImageStore, FakeRedirects
 
 FAKE_PROVIDER = triage_service.ProviderConfig(
     name="test",
@@ -92,12 +92,18 @@ def redirects() -> FakeRedirects:
 
 
 @pytest.fixture
+def image_store() -> FakeImageStore:
+    return FakeImageStore()
+
+
+@pytest.fixture
 def app(
     settings: Settings,
     mongo_client: AsyncMongoMockClient,
     db: Any,
     geocoder: FakeGeocoder,
     redirects: FakeRedirects,
+    image_store: FakeImageStore,
 ):
     application = create_app(settings)
     manager = MongoManager()
@@ -109,6 +115,7 @@ def app(
     application.dependency_overrides[get_settings] = lambda: settings
     application.dependency_overrides[get_geocoder] = lambda: geocoder
     application.dependency_overrides[get_redirect_fetch] = lambda: redirects.fetch
+    application.dependency_overrides[get_image_store] = lambda: image_store
     public_stats_cache.clear()
     yield application
     public_stats_cache.clear()

@@ -21,7 +21,7 @@ HTTP ─▶ api/v1/*          routes: HTTP <-> schemas, no logic
         core/*            settings, Mongo lifecycle + indexes, errors, logging, clock,
                           security (session JWT + cookie)
 
-outbox/relay.py ─▶ outbox/handlers.py (AuditLogHandler, NotificationHandler, RetriageHandler)
+outbox/relay.py ─▶ outbox/handlers.py (AuditLogHandler, NotificationHandler, RetriageHandler, EmailHandler)
    runs in the API process or as `python -m app.outbox.worker`
 ```
 
@@ -469,6 +469,69 @@ relay: claim (lease) ─▶ handlers ─▶ processed      (TTL purge after 7 da
   idempotency key.
 - **Ordering** is not guaranteed across workers. Consumers order by
   `occurredAt` and the complaint `version`.
+
+## Complaint photos
+
+- **`POST /api/v1/media/complaint-photo`** (multipart, field `file`) → 201
+  `{publicId, url, width, height}`. **Signed in only** (401), and rate limited
+  per user (`RATE_LIMIT_UPLOAD_PER_DAY`, 429). The size is checked while the
+  body streams in: a `Content-Length` over `UPLOAD_MAX_BYTES` plus 64 KB of
+  framing is refused before any byte is read, and a chunked body is cut off
+  at the same limit (413 `PHOTO_TOO_LARGE`).
+- **Validation order.** Magic bytes decide the type (JPEG `FF D8 FF`, PNG,
+  WebP). The file name and client MIME are ignored, and anything else is 415
+  `PHOTO_UNSUPPORTED_TYPE`. Pillow then opens and fully decodes the image (422
+  `PHOTO_INVALID`). A pixel-count cap guards against decompression bombs.
+- **Re-encode.** The image is rotated upright from its EXIF orientation,
+  flattened onto white if it has transparency, capped at 2048 px on the long
+  side and saved as JPEG quality 85. Saving writes pixels only, so EXIF and
+  GPS are dropped. The original bytes are never stored.
+- **Storage.** The `cloudinary` SDK uploads in `asyncio.to_thread` to
+  `<CLOUDINARY_FOLDER>/<ownerId>/`, signed with the API secret on the server.
+  The `ImageStore` protocol is the seam the tests stub. Missing credentials
+  answer 503 `MEDIA_NOT_CONFIGURED`; a storage error answers 502
+  `PHOTO_UPLOAD_FAILED`.
+- **`media_uploads`** `{_id: publicId, ownerId, url, width, height, bytes,
+  createdAt, usedBy, expireAt}`. An unused upload has `expireAt` (7 days);
+  the TTL index removes the row then. Attaching `$unset`s `expireAt`, so a used
+  photo never expires. The Cloudinary asset itself is not deleted by the TTL.
+- **Attach once.** `POST /complaints` takes `photoPublicId`. The pre-check
+  (owner matches, unused) runs before triage. Inside the create transaction
+  the claim is a compare-and-set on `{_id, ownerId, usedBy: null}`. Zero
+  matches give 422 `PHOTO_NOT_FOUND` and nothing is written.
+- **Shape.** `complaint.photo` is `{url, publicId, width, height}` or null
+  (old documents). It appears on the owner and admin views. The public share
+  view is built field by field and never includes it.
+
+## Status-change email
+
+- **Trigger.** Every `complaint.status_changed` event goes to `EmailHandler`
+  (outbox, at-least-once). The payload carries the fields the email needs
+  (owner email and name, category, AI summary, a 280-character description
+  excerpt, location, the photo URL and the actor's email). Events queued
+  before this change lack them, so the handler tolerates nulls.
+- **Recipients.** The citizen (`ownerEmail`, when present) gets the citizen
+  template. Every `ADMIN_EMAILS` address gets the team template, including the
+  admin who made the change. Addresses are lower-cased and de-duplicated, so a
+  citizen who is also an admin gets only the citizen message.
+- **Idempotency.** Each recipient has an `email_deliveries` row with `_id =
+  "<eventId>:<recipient>"`, written after the send. A redelivered event skips
+  recipients already recorded. A send failure raises, so the relay retries
+  with backoff, and only the recipients still missing get the retry. A crash
+  between the send and the record can repeat one send. Resend's
+  `Idempotency-Key` header is set to the same key to close that window.
+- **Senders.** `EMAIL_PROVIDER=log` (default) logs the subject and a masked
+  recipient (`p***@gmail.com`) and never the body. `EMAIL_PROVIDER=resend`
+  posts to `https://api.resend.com/emails` with a Bearer key. The API refuses
+  to start without `RESEND_API_KEY`.
+- **Content.** `services/email/templates.py` holds pure functions that return
+  `(subject, html, text)`. Subjects follow the transition table (citizen) and
+  `[Urgency] ticket From → To · Category` (team). Subjects are single-line
+  and cut at 150 characters. Every dynamic value in the HTML is escaped, and
+  links are built only from `APP_PUBLIC_URL` (http or https). Photos use the
+  Cloudinary transform `w_480,c_limit`.
+- **Logs** carry ticket ids and counts only: no addresses in full, no
+  descriptions, no tokens.
 
 ## Scaling
 

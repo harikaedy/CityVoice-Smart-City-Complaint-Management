@@ -36,6 +36,16 @@ class ComplaintStatusChangedPayload(CamelModel):
     urgency: Urgency
     version: int
     changed_at: UtcDatetime
+    # Status email fields (added later, so every one is optional: events queued
+    # before the change lack them). `description` is cut to 280 characters.
+    owner_email: str | None = None
+    owner_name: str | None = None
+    category: str | None = None
+    ai_summary: str | None = None
+    description: str | None = None
+    location: str | None = None
+    photo_url: str | None = None
+    actor_email: str | None = None
 
 
 class ComplaintTriageRequestedPayload(CamelModel):

@@ -105,7 +105,7 @@ async def test_notifications_are_idempotent_per_event(make_client, ai, db, setti
     complaint = await file_complaint(citizen)  # Critical -> notifies the admin
     await admin.patch(f"{API}/complaints/{complaint['ticketId']}", json={"status": "Resolved"})
 
-    registry = build_default_registry(db)
+    registry = build_default_registry(db, settings=settings)
     events = [
         OutboxEvent.model_validate(without_id(doc))
         for doc in await db["outbox"].find({}).to_list(None)

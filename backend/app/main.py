@@ -31,7 +31,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     relay: OutboxRelay | None = None
     if settings.outbox_relay_enabled:
         db = mongo.database
-        relay = OutboxRelay(db, build_default_registry(db), settings)
+        relay = OutboxRelay(db, build_default_registry(db, settings=settings), settings)
         await relay.start()
     app.state.relay = relay
 

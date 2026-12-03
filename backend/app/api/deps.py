@@ -17,6 +17,7 @@ from app.repositories.counter_repository import CounterRepository
 from app.repositories.geocode_cache_repository import GeocodeCacheRepository
 from app.repositories.geocode_search_cache_repository import GeocodeSearchCacheRepository
 from app.repositories.idempotency_repository import IdempotencyRepository
+from app.repositories.media_repository import MediaRepository
 from app.repositories.notification_repository import NotificationRepository
 from app.repositories.outbox_repository import OutboxRepository
 from app.repositories.rate_limit_repository import RateLimitRepository
@@ -28,7 +29,14 @@ from app.schemas.user import CurrentUser
 from app.services.auth_service import AuthService
 from app.services.complaint_service import ComplaintService
 from app.services.geo_service import Geocoder, GeoService, NominatimClient
+from app.services.image_store import (
+    CloudinaryImageStore,
+    ImageStore,
+    UnconfiguredImageStore,
+    cloudinary_credentials,
+)
 from app.services.maps_link import MapsLinkResolver, RedirectFetch, make_httpx_redirect_fetch
+from app.services.media_service import MediaService
 from app.services.notification_service import NotificationService
 from app.services.rate_limiter import RateBucket, RateLimiter
 from app.services.share_service import ShareService
@@ -125,7 +133,24 @@ def get_complaint_service(
         settings=settings,
         previews=TriagePreviewRepository(db),
         geo=geo,
+        media=MediaRepository(db),
     )
+
+
+def get_image_store(settings: SettingsDep) -> ImageStore:
+    """Cloudinary when the three credentials are set, otherwise a store whose
+    uploads answer 503 MEDIA_NOT_CONFIGURED. Tests override this to stay offline."""
+    credentials = cloudinary_credentials(settings)
+    if credentials is None:
+        return UnconfiguredImageStore()
+    return CloudinaryImageStore(credentials)
+
+
+ImageStoreDep = Annotated[ImageStore, Depends(get_image_store)]
+
+
+def get_media_service(db: DbDep, store: ImageStoreDep, settings: SettingsDep) -> MediaService:
+    return MediaService(store=store, media=MediaRepository(db), settings=settings)
 
 
 def get_stats_service(db: DbDep, settings: SettingsDep) -> StatsService:
@@ -194,6 +219,7 @@ def get_idempotency_key(
 
 
 ComplaintServiceDep = Annotated[ComplaintService, Depends(get_complaint_service)]
+MediaServiceDep = Annotated[MediaService, Depends(get_media_service)]
 IdempotencyKeyDep = Annotated[str | None, Depends(get_idempotency_key)]
 StatsServiceDep = Annotated[StatsService, Depends(get_stats_service)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
@@ -238,6 +264,11 @@ AdminUserDep = Annotated[CurrentUser, Depends(require_admin)]
 
 
 # --- Rate limiting -------------------------------------------------------------------
+
+
+async def limit_upload(limiter: RateLimiterDep, device_id: DeviceIdDep, user: CurrentUserDep) -> None:
+    """Counts a photo upload against the signed-in user; 429 when over the daily limit."""
+    await limiter.hit(RateBucket.UPLOAD, device_id=device_id, user_id=user.id)
 
 
 async def limit_geo(limiter: RateLimiterDep, device_id: DeviceIdDep, user: OptionalUserDep) -> None:

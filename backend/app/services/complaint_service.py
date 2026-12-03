@@ -14,12 +14,14 @@ from app.core.errors import (
     IdempotencyKeyReusedError,
     InvalidTransitionError,
     NotFoundError,
+    PhotoNotFoundError,
     ServiceUnavailableError,
 )
 from app.domain.enums import ComplaintStatus, EventType
 from app.domain.rules import can_transition
 from app.outbox.unit_of_work import Session, UnitOfWork
 from app.repositories.complaint_repository import ComplaintRepository
+from app.repositories.media_repository import UNUSED_UPLOAD_TTL, MediaRepository
 from app.repositories.counter_repository import (
     TICKET_SEQUENCE,
     TICKET_SEQUENCE_FLOOR,
@@ -37,6 +39,7 @@ from app.schemas.complaint import (
     ComplaintCreate,
     ComplaintDocument,
     ComplaintFilters,
+    ComplaintPhoto,
     ComplaintRead,
     MyComplaintsParams,
     StatusHistoryEntry,
@@ -59,6 +62,8 @@ from app.services.triage_service import Triage, triage
 logger = logging.getLogger(__name__)
 
 TriageFn = Callable[[str], Awaitable[Triage]]
+# The status email quotes the first part of the complaint, no more.
+STATUS_EMAIL_DESCRIPTION_CHARS = 280
 
 
 def normalize_ticket_id(ticket_id: str) -> str:
@@ -85,6 +90,7 @@ class ComplaintService:
         idempotency: IdempotencyRepository,
         uow: UnitOfWork,
         settings: Settings,
+        media: MediaRepository,
         previews: TriagePreviewRepository | None = None,
         geo: GeoService | None = None,
         triage_fn: TriageFn = triage,
@@ -95,6 +101,7 @@ class ComplaintService:
         self._counters = counters
         self._idempotency = idempotency
         self._uow = uow
+        self._media = media
         self._previews = previews
         self._geo = geo
         self._preview_ttl = timedelta(minutes=settings.triage_preview_ttl_minutes)
@@ -155,6 +162,20 @@ class ComplaintService:
             if replay is not None:
                 return replay
 
+        # Checked before triage so a bad photo id costs no AI call. The claim
+        # itself is repeated inside the transaction (compare-and-set).
+        photo: ComplaintPhoto | None = None
+        if data.photo_public_id is not None:
+            upload = await self._media.get_unused(data.photo_public_id, owner.id)
+            if upload is None:
+                raise PhotoNotFoundError("That photo is not available to attach; upload it again")
+            photo = ComplaintPhoto(
+                url=upload.url,
+                public_id=upload.public_id,
+                width=upload.width,
+                height=upload.height,
+            )
+
         # Slow external calls and hot-counter increment stay OUTSIDE the
         # transaction to keep it short and conflict-free.
         (result, latency_ms), area_name = await asyncio.gather(
@@ -170,6 +191,7 @@ class ComplaintService:
             description=data.description,
             location=data.location,
             photo_url=data.photo_url,
+            photo=photo,
             category=result.category,
             department=result.department,
             urgency=result.urgency,
@@ -191,6 +213,7 @@ class ComplaintService:
             version=1,
             owner_id=owner.id,
             owner_email=owner.email,
+            owner_name=owner.name,
             area_name=area_name,
         )
         events = [
@@ -236,21 +259,31 @@ class ComplaintService:
         )
 
         async def work(session: Session) -> None:
-            # The idempotency record goes FIRST: a concurrent retry with the
-            # same key then fails on its unique index before writing anything,
-            # even in degraded (non-transactional) mode.
-            if record is not None:
-                await self._idempotency.insert(record, session=session)
+            # The photo claim goes FIRST: zero matches means nothing is written.
+            if photo is not None and not await self._media.claim(
+                photo.public_id, owner.id, ticket_id, session=session
+            ):
+                raise PhotoNotFoundError("That photo is not available to attach; upload it again")
             try:
-                await self._complaints.insert(complaint, session=session)
+                # The idempotency record goes next: a concurrent retry with the
+                # same key then fails on its unique index before writing anything,
+                # even in degraded (non-transactional) mode.
+                if record is not None:
+                    await self._idempotency.insert(record, session=session)
+                try:
+                    await self._complaints.insert(complaint, session=session)
+                except Exception:
+                    if record is not None and session is None:
+                        # Degraded mode has no rollback: release the key so the
+                        # client's retry can create the complaint.
+                        await self._release_key(owner, record.key)
+                    raise
+                for event in events:
+                    await self._outbox.add(event, session=session)
             except Exception:
-                if record is not None and session is None:
-                    # Degraded mode has no rollback: release the key so the
-                    # client's retry can create the complaint.
-                    await self._release_key(owner, record.key)
+                if photo is not None and session is None:
+                    await self._release_photo(photo.public_id, ticket_id)
                 raise
-            for event in events:
-                await self._outbox.add(event, session=session)
 
         try:
             await self._uow.run(work)
@@ -308,6 +341,19 @@ class ComplaintService:
         )
         return CreateOutcome(complaint.to_read(), replayed=True)
 
+    async def _release_photo(self, public_id: str, ticket_id: str) -> None:
+        """Degraded mode only: give the photo back so it can be attached again."""
+        try:
+            await self._media.release(
+                public_id, ticket_id, expire_at=self._clock() + UNUSED_UPLOAD_TTL
+            )
+        except Exception as exc:  # the original failure is what matters
+            logger.warning(
+                "could not release photo claim ticket_id=%s error=%s",
+                ticket_id,
+                type(exc).__name__,
+            )
+
     async def _release_key(self, owner: CurrentUser, key: str) -> None:
         try:
             await self._idempotency.delete(owner.id, key)
@@ -356,7 +402,9 @@ class ComplaintService:
             offset=filters.offset,
         )
 
-    async def change_status(self, ticket_id: str, update: StatusUpdate) -> ComplaintRead:
+    async def change_status(
+        self, ticket_id: str, update: StatusUpdate, actor: CurrentUser
+    ) -> ComplaintRead:
         ticket_id = normalize_ticket_id(ticket_id)
         current = await self._require(ticket_id)
 
@@ -399,6 +447,14 @@ class ComplaintService:
                         urgency=updated.urgency,
                         version=updated.version,
                         changed_at=now,
+                        owner_email=current.owner_email,
+                        owner_name=current.owner_name,
+                        category=current.category,
+                        ai_summary=current.ai_summary,
+                        description=current.description[:STATUS_EMAIL_DESCRIPTION_CHARS],
+                        location=current.location,
+                        photo_url=current.photo.url if current.photo is not None else None,
+                        actor_email=actor.email,
                     ),
                     max_attempts=self._max_attempts,
                     now=now,
