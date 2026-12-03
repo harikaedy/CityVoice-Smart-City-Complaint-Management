@@ -3,7 +3,7 @@
 **Problem statement:** N-SG-12 (Smart Public Complaint Management) · NIRAL Hackathon 2026
 **Date:** 2026-12-03
 **Constraints:** software-only · playing to win · 1–2 people · **< 10 hours**
-**Related:** [`features.md`](./features.md) — full feature backlog (stretch + post-hackathon)
+**Related:** [`features.md`](./features.md) — full feature backlog (stretch + post-hackathon) · [`fault-tolerance.md`](./fault-tolerance.md) — failure modes + fault-tolerance TODO
 
 ---
 
