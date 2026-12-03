@@ -30,10 +30,19 @@ class Settings(BaseSettings):
     mongo_server_selection_timeout_ms: int = Field(default=5000, ge=100)
     mongo_use_transactions: bool = True
 
-    # Mistral triage
-    mistral_api_key: str = ""
-    mistral_model: str = "mistral-small-latest"
+    # AI triage providers. The list (order = priority, base URL, model, which env
+    # var holds the key) lives in this JSON file; the keys themselves stay in
+    # .env. Both files are re-read automatically when they change, so providers
+    # can be added, removed, reordered or re-keyed without a restart.
+    # See ai_providers.json and docs/backend-architecture.md.
+    ai_providers_file: str = "ai_providers.json"
+    # Total budget for one triage across all providers.
     triage_timeout_seconds: float = Field(default=8.0, gt=0)
+    # Default cap for a single provider, so a hung one leaves time for the next.
+    triage_provider_timeout_seconds: float = Field(default=5.0, gt=0)
+    # After a permanent error (401/402/403/404: bad key, no billing, no access,
+    # unknown model) the provider is skipped for this long. 0 disables.
+    triage_provider_cooldown_seconds: int = Field(default=600, ge=0)
 
     # HTTP. Accepts a JSON list or a comma-separated string in the env.
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]

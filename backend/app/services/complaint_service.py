@@ -132,7 +132,13 @@ class ComplaintService:
             status_history=[StatusHistoryEntry(status=ComplaintStatus.NEW, at=now)],
             created_at=now,
             updated_at=now,
-            triage=TriageState(source=result.source, pending=deferred, attempts=0, updated_at=now),
+            triage=TriageState(
+                source=result.source,
+                provider=result.provider,
+                pending=deferred,
+                attempts=0,
+                updated_at=now,
+            ),
             version=1,
             owner_id=owner.id,
             owner_email=owner.email,
@@ -210,11 +216,13 @@ class ComplaintService:
             return replay
 
         logger.info(
-            "complaint created ticket_id=%s category=%s urgency=%s triage_source=%s owner_id=%s",
+            "complaint created ticket_id=%s category=%s urgency=%s triage_source=%s "
+            "triage_provider=%s owner_id=%s",
             ticket_id,
             complaint.category,
             complaint.urgency,
             result.source,
+            result.provider,
             owner.id,
         )
         if deferred:

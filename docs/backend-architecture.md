@@ -1,6 +1,7 @@
 # CityVoice Backend Architecture
 
-FastAPI + MongoDB (Motor) + Mistral. Layered, stateless API; every state change
+FastAPI + MongoDB (Motor) + a configurable chain of AI providers (Groq, Gemini,
+Mistral, or any OpenAI-compatible API). Layered, stateless API; every state change
 publishes a domain event through a **transactional outbox**.
 
 ## Layers
@@ -13,7 +14,8 @@ HTTP ─▶ api/v1/*          routes: HTTP <-> schemas, no logic
           │
           ├─▶ repositories/*   the ONLY code that touches Motor (all accept session=None)
           ├─▶ outbox/unit_of_work.py   one Mongo transaction per use case
-          └─▶ services/triage_service.py ─▶ Mistral (thread + timeout, never raises)
+          └─▶ services/triage_service.py ─▶ AI provider chain from ai_providers.json
+                                            (Groq → Gemini → Mistral; never raises)
         domain/*          enums, taxonomy (category→department), status rules
         schemas/*         pydantic v2 at every boundary (camelCase on wire + in Mongo)
         core/*            settings, Mongo lifecycle + indexes, errors, logging, clock,
@@ -36,8 +38,10 @@ Errors: `AppError` subclasses map to `{detail, code}`. Examples are `NOT_FOUND`
 1. `ComplaintCreate` validates the body; an optional `Idempotency-Key` header
    is validated and, if it was seen before, answered from the original
    (see [Idempotent submission](#idempotent-submission)).
-2. `triage()` calls Mistral **outside** the transaction (8 s timeout). On any
-   failure it falls back to General/Low with `source: "fallback"`.
+2. `triage()` runs **outside** the transaction. It tries the configured AI
+   providers in priority order within an 8 s budget, and records which one
+   answered in `triage.provider` (see [AI triage providers](#ai-triage-providers)).
+   If every provider fails, it falls back to General/Low with `source: "fallback"`.
 3. `counters.next_sequence()` runs an atomic `$inc` **outside** the
    transaction, so this hot document never causes write conflicts. The
    resulting ticket is `CV-{n:04d}`, starting at CV-1016 (above the seed
@@ -57,6 +61,48 @@ Errors: `AppError` subclasses map to `{detail, code}`. Examples are `NOT_FOUND`
    status/updatedAt, `$inc` version and `$push` statusHistory. The
    `complaint.status_changed` event is added in the same transaction. If the
    update matches nothing, a concurrent writer won and the API returns 409.
+
+## AI triage providers
+
+Providers are **data, not code**. Every provider speaks the OpenAI-compatible
+`POST {baseUrl}/chat/completions` API, so one client serves them all.
+
+| File | Holds | Committed? |
+|------|-------|:---:|
+| `backend/ai_providers.json` | the list, top to bottom = priority: `name`, `enabled`, `baseUrl`, `model`, `apiKeyEnv` (+ optional `timeoutSeconds`, `maxTokens`, `extraBody`) | yes, no secrets |
+| `backend/.env` | the keys, under the names given by `apiKeyEnv` (a real environment variable wins over `.env`) | no (gitignored) |
+
+Default order: **Groq** (`openai/gpt-oss-20b`, ~1 s) → **Gemini**
+(`gemini-flash-lite-latest`, ~1–1.5 s) → **Mistral** (`mistral-small-latest`).
+All three have free tiers with no card.
+
+**Changing providers needs no restart.** Before each triage the backend checks
+the modification time of both files; on a change it reloads them and clears all
+cooldowns. Examples:
+- Add a provider: append an entry (e.g. `"name": "openrouter"`, its `baseUrl`,
+  `model`, `"apiKeyEnv": "OPENROUTER_API_KEY"`) and put the key in `.env`.
+- Remove or pause one: delete the entry, or set `"enabled": false`.
+- Re-prioritise: reorder the entries.
+- Rotate a key: edit `.env`.
+
+Safety rules:
+- An entry without a key in the environment is skipped and logged, not treated as a failure.
+- An invalid file (bad JSON, duplicate names, a non-http `baseUrl`) is rejected
+  as a whole. The **last good configuration keeps running** and an error is
+  logged. If the file is missing, built-in defaults with the same three
+  providers are used.
+- Keys never appear in logs or `repr()`.
+
+**Per request** (`triage()`): providers are tried in order inside
+`TRIAGE_TIMEOUT_SECONDS` (8 s), each capped at its `timeoutSeconds` (default
+`TRIAGE_PROVIDER_TIMEOUT_SECONDS`, 5 s). The first valid JSON answer wins.
+- `401/402/403/404` (bad key, no billing, no access, unknown model) put that
+  provider on **cooldown** for `TRIAGE_PROVIDER_COOLDOWN_SECONDS` (600 s), so
+  later requests skip it instantly.
+- Timeouts, `429`, `5xx` and malformed output just move on to the next provider.
+- If every provider fails, the result is the General/Low fallback, which
+  triggers [deferred re-triage](#deferred-re-triage). The same chain is used
+  for every re-triage attempt.
 
 ## Deferred re-triage
 

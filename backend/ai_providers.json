@@ -1,0 +1,26 @@
+{
+  "_comment": "AI triage providers, tried top to bottom until one answers. Keys are NOT stored here: apiKeyEnv names the variable in backend/.env that holds each key. Add, remove, reorder or set enabled=false at any time; the backend reloads this file and .env automatically (no restart). Any OpenAI-compatible chat API works.",
+  "providers": [
+    {
+      "name": "groq",
+      "enabled": true,
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "model": "openai/gpt-oss-20b",
+      "apiKeyEnv": "GROQ_API_KEY"
+    },
+    {
+      "name": "gemini",
+      "enabled": true,
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "model": "gemini-flash-lite-latest",
+      "apiKeyEnv": "GEMINI_API_KEY"
+    },
+    {
+      "name": "mistral",
+      "enabled": true,
+      "baseUrl": "https://api.mistral.ai/v1",
+      "model": "mistral-small-latest",
+      "apiKeyEnv": "MISTRAL_API_KEY"
+    }
+  ]
+}

@@ -157,13 +157,15 @@ class RetriageHandler:
                 urgency=result.urgency,
                 ai_summary=result.summary,
                 at=now,
+                provider=result.provider,
             )
             if applied:
                 logger.info(
-                    "re-triage succeeded ticket_id=%s category=%s urgency=%s attempt=%d",
+                    "re-triage succeeded ticket_id=%s category=%s urgency=%s provider=%s attempt=%d",
                     ticket_id,
                     result.category,
                     result.urgency,
+                    result.provider,
                     event.attempts,
                 )
             return

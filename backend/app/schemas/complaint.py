@@ -46,13 +46,16 @@ class StatusHistoryEntry(CamelModel):
 
 
 class TriageState(CamelModel):
-    """Triage provenance: `{source, pending, attempts, updatedAt}`.
+    """Triage provenance: `{source, provider, pending, attempts, updatedAt}`.
 
+    `provider` names the AI provider that produced the result ("mistral",
+    "groq", ...); it is None for fallback results and for older documents.
     `pending` is true while a fallback result awaits deferred AI re-triage;
     `attempts` counts the deferred re-triage attempts made so far.
     """
 
     source: TriageSource
+    provider: str | None = None
     pending: bool = False
     attempts: int = Field(default=0, ge=0)
     updated_at: UtcDatetime
