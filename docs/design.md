@@ -3,7 +3,7 @@
 **Problem statement:** N-SG-12 (Smart Public Complaint Management) · NIRAL Hackathon 2026
 **Date:** 2026-12-03
 **Constraints:** software-only · playing to win · 1–2 people · **< 10 hours**
-**Related:** [`features.md`](./features.md) — full feature backlog (stretch + post-hackathon) · [`fault-tolerance.md`](./fault-tolerance.md) — failure modes + fault-tolerance TODO
+**Related:** [`features.md`](./features.md) (feature backlog) · [`fault-tolerance.md`](./fault-tolerance.md) (failure modes + TODO) · [`governance-rbac.md`](./governance-rbac.md) (Tamil Nadu hierarchy & RBAC design)
 
 ---
 
@@ -26,6 +26,10 @@ categorized, prioritized, and routed in ~2 seconds, then flow across a live admi
 - Seeded with ~15 realistic complaints so nothing looks empty.
 - **Google sign-in (added 2026-12-03, scope change):** citizens and admins sign in with
   Google; admins come from an `ADMIN_EMAILS` allowlist. See §14.
+- **Tamil Nadu governance hierarchy & RBAC (added 2026-12-03, scope change):** complaints
+  route by department × area to the responsible officer and are visible up the TN chain
+  (CM → Ministers → Secretaries → HoDs → District/Field officers), to the Collector, and to
+  the constituency's MLA. See §15 and [`governance-rbac.md`](./governance-rbac.md).
 
 **Non-goals (deliberately out)**
 - Real maps, email/SMS notifications, duplicate detection (first to cut),
@@ -55,10 +59,14 @@ intelligence. If the AI isn't obviously working on stage, we've lost.
 
 | Role | What they do |
 |------|-------------|
-| Citizen | Submits a complaint, gets a tracking ID, checks status later |
-| Admin / Officer | Sees triaged dashboard, updates status, resolves |
+| Citizen | Submits a complaint (picks district + constituency), gets a tracking ID, tracks only their own |
+| Official (holds a position) | Sees complaints in their scope (departments × area); the assigned officer and their chain update status |
+| MLA | Watches their constituency's complaints; comments and escalates; does not resolve |
+| Collector | Sees every department's complaints in their district; comments and escalates |
+| System Admin (`ADMIN_EMAILS`) | Sets up the CM and MLA seats, repairs the hierarchy; no access to complaints |
 
-No auth — admin is just a separate `/admin` route.
+*History:* v1 had no auth (one `/admin` route); §14 added Google sign-in with a flat
+admin allowlist; §15 replaces that with the governance hierarchy.
 
 ## 6. End-to-end flow
 
@@ -179,3 +187,27 @@ frontend never stores tokens. The Client ID is served to the frontend by
 - CSRF: `SameSite=Lax` cookie + JSON-only API. `Secure` flag via `COOKIE_SECURE` in prod.
 - Demo fallback: `AUTH_DEV_LOGIN=true` enables `POST /auth/dev-login` (email-only). **Off by
   default**; never enable in a real deployment.
+
+## 15. Tamil Nadu governance hierarchy & RBAC (scope change, 2026-12-03)
+
+Full design: [`governance-rbac.md`](./governance-rbac.md). In short:
+
+- **Positions, not people.** Each seat in the hierarchy (CM, Minister, Secretary, HoD,
+  Collector, District officer, Field officer, MLA) has a **scope = departments × area**
+  (state → 38 districts → 234 constituencies) and an occupant email. A transfer changes
+  the occupant; the seat and its complaints stay.
+- **Delegated management.** The System Admin sets up the CM and the MLA seats. From there
+  each person adds positions **below themselves only**, within their own scope. The CM
+  directly holds 11 departments and gives the rest to ministers, who add secretaries,
+  and so on down the chain.
+- **Routing.** The AI picks a topic, which maps to a department (config). The citizen
+  picks district and constituency. The complaint goes to the most specific matching
+  position in that department's chain, and is never unrouted (the CM covers everything).
+  Changes to the structure re-route open complaints through the outbox.
+- **Visibility = scope.** Everyone sees exactly the complaints their departments × area
+  cover: a Collector sees every department in the district, an MLA sees every department
+  in the constituency.
+- **Acting.** Only the assigned position or someone above it in the chain changes status.
+  MLAs and Collectors comment and escalate (escalation goes one level up).
+- **Configuration.** Departments, areas and topic → department mapping live in
+  `backend/config/*.json`, not code.
