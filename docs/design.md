@@ -3,7 +3,7 @@
 **Problem statement:** N-SG-12 (Smart Public Complaint Management) · NIRAL Hackathon 2026
 **Date:** 2026-12-03
 **Constraints:** software-only · playing to win · 1–2 people · **< 10 hours**
-**Related:** [`features.md`](./features.md) (feature backlog) · [`fault-tolerance.md`](./fault-tolerance.md) (failure modes + TODO) · [`governance-rbac.md`](./governance-rbac.md) (Tamil Nadu hierarchy & RBAC design)
+**Related:** [`features.md`](./features.md) (feature backlog) · [`fault-tolerance.md`](./fault-tolerance.md) (failure modes + TODO) · [`governance-rbac.md`](./future/governance-rbac.md) (Tamil Nadu hierarchy & RBAC design)
 
 ---
 
@@ -26,10 +26,10 @@ categorized, prioritized, and routed in ~2 seconds, then flow across a live admi
 - Seeded with ~15 realistic complaints so nothing looks empty.
 - **Google sign-in (added 2026-12-03, scope change):** citizens and admins sign in with
   Google; admins come from an `ADMIN_EMAILS` allowlist. See §14.
-- **Tamil Nadu governance hierarchy & RBAC (added 2026-12-03, scope change):** complaints
+- **Tamil Nadu governance hierarchy & RBAC (📌 future implementation, designed 2026-12-03):** complaints
   route by department × area to the responsible officer and are visible up the TN chain
   (CM → Ministers → Secretaries → HoDs → District/Field officers), to the Collector, and to
-  the constituency's MLA. See §15 and [`governance-rbac.md`](./governance-rbac.md).
+  the constituency's MLA. See §15 and [`governance-rbac.md`](./future/governance-rbac.md).
 
 **Non-goals (deliberately out)**
 - Real maps, email/SMS notifications, duplicate detection (first to cut),
@@ -188,9 +188,9 @@ frontend never stores tokens. The Client ID is served to the frontend by
 - Demo fallback: `AUTH_DEV_LOGIN=true` enables `POST /auth/dev-login` (email-only). **Off by
   default**; never enable in a real deployment.
 
-## 15. Tamil Nadu governance hierarchy & RBAC (scope change, 2026-12-03)
+## 15. Tamil Nadu governance hierarchy & RBAC (📌 future implementation, designed 2026-12-03)
 
-Full design: [`governance-rbac.md`](./governance-rbac.md). In short:
+Full design: [`governance-rbac.md`](./future/governance-rbac.md). In short:
 
 - **Positions, not people.** Each seat in the hierarchy (CM, Minister, Secretary, HoD,
   Collector, District officer, Field officer, MLA) has a **scope = departments × area**

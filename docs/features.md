@@ -7,32 +7,32 @@ the next-best thing to build.
 **Legend**
 - Effort: `S` <1h · `M` 1–3h · `L` half-day+
 - Impact: ⭐ (nice) → ⭐⭐⭐ (judge-winning)
-- Status: ✅ done · 🧭 designed, next to build · ⬜ backlog · ↪ superseded
+- Status: ✅ done · 📌 designed, future implementation (see `docs/future/`) · ⬜ backlog · ↪ superseded
 
 ---
 
-## Tier G — Tamil Nadu governance hierarchy & RBAC (🧭 next to build)
+## Tier G — Tamil Nadu governance hierarchy & RBAC (📌 future implementation)
 
-Full design: [`governance-rbac.md`](./governance-rbac.md). It replaces the flat
+Full design: [`governance-rbac.md`](./future/governance-rbac.md). It replaces the flat
 citizen/admin model with the real TN chain (CM → Ministers → Secretaries → HoDs →
 District/Field officers), plus MLAs and Collectors.
 
 | Feature | Effort | Impact | Status | Note |
 |---------|:---:|:---:|:---:|------|
-| **TN departments, areas & topics as config**: Secretariat departments; 38 districts → 234 constituencies; topic → department | M | ⭐⭐⭐ | 🧭 | `backend/config/*.json`. The CM holds 11 departments directly. |
-| **Positions & delegated hierarchy**: each person adds people below them, within their own departments and area | L | ⭐⭐⭐ | 🧭 | Seats, not people; occupancy history kept |
-| **Scope-based visibility**: everyone sees exactly the complaints their departments × area cover | M | ⭐⭐⭐ | 🧭 | One indexed query; list, stats and dashboard all scoped |
-| **Department × area routing**: a complaint goes to the most specific field officer, never left unrouted | M | ⭐⭐⭐ | 🧭 | Falls back up the chain to the minister or CM |
-| **MLA watch, comment & escalate** for their constituency | M | ⭐⭐⭐ | 🧭 | MLAs don't resolve complaints |
-| **Collector view**: all departments in their district | S | ⭐⭐ | 🧭 | Falls out of scope automatically |
-| **Status changes only by the assignee or someone above it** | S | ⭐⭐ | 🧭 | Plus reassign, and transfer to another department when the AI got it wrong |
-| **Officials' comment thread** on each complaint | S | ⭐⭐ | 🧭 | Replaces the Tier 1 "officer notes" item |
-| **Escalation one level up the chain**, with an "Escalated to me" queue | S | ⭐⭐⭐ | 🧭 | Manual in v1 |
-| **Automatic re-routing when the structure changes** (outbox `org.position_changed`) | M | ⭐⭐ | 🧭 | A new field officer picks up their area's open complaints |
-| **"My team" tree screen**: add, edit, vacate and remove positions | M | ⭐⭐⭐ | 🧭 | |
-| **System Admin console**: set the CM, MLA seats, repair the tree | M | ⭐⭐ | 🧭 | `ADMIN_EMAILS`; no access to complaints |
-| **Submit form: District → Constituency** dropdowns | S | ⭐⭐ | 🧭 | Required new fields |
-| **Demo seed with a realistic TN hierarchy** | S | ⭐⭐⭐ | 🧭 | Chennai, Saidapet/Velachery, CM + 2–3 ministers |
+| **TN departments, areas & topics as config**: Secretariat departments; 38 districts → 234 constituencies; topic → department | M | ⭐⭐⭐ | 📌 | `backend/config/*.json`. The CM holds 11 departments directly. |
+| **Positions & delegated hierarchy**: each person adds people below them, within their own departments and area | L | ⭐⭐⭐ | 📌 | Seats, not people; occupancy history kept |
+| **Scope-based visibility**: everyone sees exactly the complaints their departments × area cover | M | ⭐⭐⭐ | 📌 | One indexed query; list, stats and dashboard all scoped |
+| **Department × area routing**: a complaint goes to the most specific field officer, never left unrouted | M | ⭐⭐⭐ | 📌 | Falls back up the chain to the minister or CM |
+| **MLA watch, comment & escalate** for their constituency | M | ⭐⭐⭐ | 📌 | MLAs don't resolve complaints |
+| **Collector view**: all departments in their district | S | ⭐⭐ | 📌 | Falls out of scope automatically |
+| **Status changes only by the assignee or someone above it** | S | ⭐⭐ | 📌 | Plus reassign, and transfer to another department when the AI got it wrong |
+| **Officials' comment thread** on each complaint | S | ⭐⭐ | 📌 | Replaces the Tier 1 "officer notes" item |
+| **Escalation one level up the chain**, with an "Escalated to me" queue | S | ⭐⭐⭐ | 📌 | Manual in v1 |
+| **Automatic re-routing when the structure changes** (outbox `org.position_changed`) | M | ⭐⭐ | 📌 | A new field officer picks up their area's open complaints |
+| **"My team" tree screen**: add, edit, vacate and remove positions | M | ⭐⭐⭐ | 📌 | |
+| **System Admin console**: set the CM, MLA seats, repair the tree | M | ⭐⭐ | 📌 | `ADMIN_EMAILS`; no access to complaints |
+| **Submit form: District → Constituency** dropdowns | S | ⭐⭐ | 📌 | Required new fields |
+| **Demo seed with a realistic TN hierarchy** | S | ⭐⭐⭐ | 📌 | Chennai, Saidapet/Velachery, CM + 2–3 ministers |
 
 **Governance extensions (after v1)**
 

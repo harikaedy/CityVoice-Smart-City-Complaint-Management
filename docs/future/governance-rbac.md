@@ -1,8 +1,9 @@
 # CityVoice — Tamil Nadu Governance Hierarchy & RBAC (Design)
 
-**Status:** design, agreed in conversation 2026-12-03 · **Branch:** `feature/tn-governance-rbac`
+**Status:** 📌 **Future implementation.** The design is complete (agreed 2026-12-03, review questions resolved) and is parked for later. It needs a final go-ahead before an implementation plan is written and building starts.
+**Branch:** `feature/tn-governance-rbac`
 **Replaces:** the flat `citizen` / `admin` model (`ADMIN_EMAILS` allowlist, every admin sees everything).
-**Related:** [`design.md`](./design.md) · [`features.md`](./features.md) · [`backend-architecture.md`](./backend-architecture.md) · [`complaint-flow.md`](./complaint-flow.md)
+**Related:** [`design.md`](../design.md) · [`features.md`](../features.md) · [`backend-architecture.md`](../backend-architecture.md) · [`complaint-flow.md`](../complaint-flow.md)
 
 ---
 
@@ -44,7 +45,7 @@ Make CityVoice work the way the **Tamil Nadu government** actually works:
 7. **Positions, not people:** transferring an officer changes who sits in the seat, while the seat and its complaints stay put.
 8. **Departments, topics and areas are configuration** (JSON files, like `ai_providers.json`), not code.
 
-**Non-goals (v1)**: map coordinates or boundary polygons; ward- and local-body-level routing; time-limit-based automatic escalation; SMS/WhatsApp notifications; a Tamil-language UI; anything beyond Tamil Nadu. These are listed in [`features.md`](./features.md).
+**Non-goals (v1)**: map coordinates or boundary polygons; ward- and local-body-level routing; time-limit-based automatic escalation; SMS/WhatsApp notifications; a Tamil-language UI; anything beyond Tamil Nadu. These are listed in [`features.md`](../features.md).
 
 **Anti-goals (unacceptable, even if everything else works)**
 - A complaint that **nobody** can see or act on.
