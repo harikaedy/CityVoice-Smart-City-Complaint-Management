@@ -36,6 +36,7 @@ async function request(path, options = {}) {
 /**
  * Complaint shape:
  * { ticketId, description, location, photoUrl, category, department, urgency,
+ *   photo: { url, publicId, width, height } | null,   // uploaded image (Cloudinary); null if none
  *   aiSummary, status, statusHistory: [{status, at}], createdAt, updatedAt,
  *   coordinates: {lat, lng} | null,
  *   locationSource: 'gps' | 'map' | 'maps_link' | 'text' | null,
@@ -112,11 +113,64 @@ export const parseMapsLink = (url) =>
 // ---------- Complaints (citizen) ----------
 
 /**
+ * Upload a complaint photo straight to storage (through our API, which validates,
+ * strips metadata such as GPS EXIF, and stores it on Cloudinary). Requires sign-in.
+ * Accepts JPEG, PNG or WebP up to 5 MB. Uses XMLHttpRequest so `onProgress` can
+ * report upload progress (fetch cannot).
+ * Errors (err.status / err.code): 401 NOT_AUTHENTICATED · 413 PHOTO_TOO_LARGE ·
+ * 415 PHOTO_UNSUPPORTED_TYPE · 422 PHOTO_INVALID · 429 RATE_LIMITED (err.retryAfter) ·
+ * 503 MEDIA_NOT_CONFIGURED.
+ * @param {File} file
+ * @param {{onProgress?: (fraction: number) => void, signal?: AbortSignal}} [opts]
+ * @returns {Promise<{publicId: string, url: string, width: number, height: number}>}
+ */
+export function uploadComplaintPhoto(file, { onProgress, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${BASE}/media/complaint-photo`)
+    xhr.withCredentials = true // same-origin session cookie
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(event.loaded / event.total)
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(xhr.response)
+      const body = xhr.response ?? {}
+      const err = new Error(typeof body.detail === 'string' ? body.detail : 'Photo upload failed')
+      err.status = xhr.status
+      err.code = typeof body.code === 'string' ? body.code : 'HTTP_ERROR'
+      const retryAfter = Number(xhr.getResponseHeader('Retry-After'))
+      if (retryAfter) err.retryAfter = retryAfter
+      reject(err)
+    }
+    xhr.onerror = () => {
+      const err = new Error('Network error during photo upload')
+      err.status = 0
+      err.code = 'NETWORK_ERROR'
+      reject(err)
+    }
+    xhr.onabort = () => {
+      const err = new Error('Photo upload cancelled')
+      err.status = 0
+      err.code = 'ABORTED'
+      reject(err)
+    }
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+    const form = new FormData()
+    form.append('file', file)
+    xhr.send(form)
+  })
+}
+
+/**
  * Requires sign-in. Pass the SAME idempotencyKey when retrying the same submission.
  * Reusing a key with a different body -> 409 IDEMPOTENCY_KEY_REUSED.
  * `previewId` lets the server reuse a stored AI preview (only if the description matches).
- * @param {{description: string, location: string, photoUrl?: string, previewId?: string,
- *   coordinates?: {lat: number, lng: number}, locationSource?: 'gps'|'map'|'maps_link'|'text'}} body
+ * `photoPublicId` attaches a photo uploaded by this user via uploadComplaintPhoto;
+ * each upload can be attached once (422 PHOTO_NOT_FOUND otherwise).
+ * @param {{description: string, location: string, photoUrl?: string, photoPublicId?: string,
+ *   previewId?: string, coordinates?: {lat: number, lng: number},
+ *   locationSource?: 'gps'|'map'|'maps_link'|'text'}} body
  * @param {{idempotencyKey?: string}} [opts]
  */
 export const createComplaint = (body, { idempotencyKey } = {}) =>
