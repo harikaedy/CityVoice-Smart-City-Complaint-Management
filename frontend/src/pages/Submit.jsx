@@ -76,6 +76,12 @@ function friendlyError(err) {
       text: 'Please check your internet connection and try again. Your complaint has not been submitted yet.',
     }
   }
+  if (err.status === 401) {
+    return {
+      title: 'Your sign-in has expired',
+      text: 'Copy your description somewhere safe, then use "Sign in" at the top right and submit again. Your complaint has not been submitted yet.',
+    }
+  }
   if (err.status === 422 || err.status === 400) {
     return {
       title: 'Some details need another look',
