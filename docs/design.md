@@ -1,0 +1,152 @@
+# CityVoice — Design Doc
+
+**Problem statement:** N-SG-12 (Smart Public Complaint Management) · NIRAL Hackathon 2026
+**Date:** 2026-12-03
+**Constraints:** software-only · playing to win · 1–2 people · **< 10 hours**
+**Related:** [`features.md`](./features.md) — full feature backlog (stretch + post-hackathon)
+
+---
+
+## 1. Intent & why
+
+A public complaint platform where citizens report civic issues in plain language and
+**AI instantly triages each one** (category, department, urgency). The pitch: government
+complaint systems are slow because humans manually sort thousands of tickets — we make
+that instant.
+
+**Demo success:** a judge types a messy real-world complaint and watches it get correctly
+categorized, prioritized, and routed in ~2 seconds, then flow across a live admin dashboard.
+
+## 2. Goals / Non-goals / Anti-goal
+
+**Goals**
+- Citizen: submit a complaint → get AI triage + a tracking ID → check status later.
+- Admin: see a triaged dashboard, filter, update status, resolve.
+- Visible AI doing real work on stage.
+- Seeded with ~15 realistic complaints so nothing looks empty.
+
+**Non-goals (deliberately out)**
+- Auth/login, real maps, email/SMS notifications, duplicate detection (first to cut),
+  photo AI analysis, multi-city, mobile app.
+- These are captured for later in [`features.md`](./features.md).
+
+**Anti-goal (failure even if it runs):** a plain CRUD form + table with no visible
+intelligence. If the AI isn't obviously working on stage, we've lost.
+
+## 3. Constraints
+
+- < 10 hours, 1–2 people.
+- Two-service architecture (React + FastAPI) → budget ~30–45 min for CORS + Vite proxy wiring.
+- Demo must not depend on anything flaky; AI output must be deterministic enough to never embarrass us.
+
+## 4. Approaches considered
+
+- **A — Next.js single app (rejected):** fewer moving parts, but user prefers React + FastAPI.
+- **B — React + FastAPI + MongoDB + Mistral (CHOSEN):** user's chosen stack; clean
+  separation, Python backend good for the AI call, Mongo Atlas gives real persistence +
+  easy deploy.
+- **C — In-memory / no DB (rejected):** fastest, but user wants MongoDB for real persistence.
+
+**Chosen: B.**
+
+## 5. Actors
+
+| Role | What they do |
+|------|-------------|
+| Citizen | Submits a complaint, gets a tracking ID, checks status later |
+| Admin / Officer | Sees triaged dashboard, updates status, resolves |
+
+No auth — admin is just a separate `/admin` route.
+
+## 6. End-to-end flow
+
+```
+CITIZEN                        AI LAYER                      ADMIN
+Landing → Submit form  ──▶  Mistral triage (1 call)  ──▶  Dashboard (KPIs, table, charts)
+   │                        returns category,                    │
+   ▼                        department, urgency,                 ▼
+Confirmation (ticket ID,    summary  ──▶ saved to Mongo    Open complaint → change status
+ AI reading shown back)                                     New → In Progress → Resolved
+   │                                                                │
+   ▼                                                                ▼
+Track status (by ticket ID) ◀──────────── status reflects back ────┘
+```
+
+**Magic moment:** Submit → AI triage → Confirmation. Raw text in, `Sanitation · Public
+Health · 🔴 Critical` out, no human touch.
+
+## 7. Screens (5 total)
+
+1. **Landing** — hero + "Report an Issue" + "Track my complaint".
+2. **Submit form** — description, location, optional photo, submit.
+3. **Confirmation** — ticket ID + "how we categorized it" (AI tags).
+4. **Track status** — enter ticket ID → status + timeline.
+5. **Admin dashboard** — KPI row, filterable table, status controls, 1–2 charts.
+
+## 8. Data model (one collection: `complaints`)
+
+```
+Complaint {
+  _id            ObjectId
+  ticketId       string   e.g. "CV-4821"
+  description    string   citizen's raw text
+  location       string
+  photoUrl       string?  optional
+  category       string   ← AI
+  department     string   ← AI
+  urgency        string   ← AI  (Critical | High | Low)
+  aiSummary      string   ← AI
+  status         string   (New | In Progress | Resolved)
+  createdAt      datetime
+}
+```
+
+## 9. AI triage (the differentiator)
+
+- **One structured Mistral call** (`mistral-small-latest`, JSON mode / `response_format`).
+- Prompt pins a **fixed category + department list** so output is consistent & demo-safe.
+- Urgency keys off safety / scale / duration signals.
+- Output strict JSON:
+
+```json
+{ "category": "Sanitation", "department": "Public Health Department",
+  "urgency": "Critical", "summary": "Sewage overflow near school, 3 days, child safety risk" }
+```
+
+- Fallback: if the AI call fails/times out, default to `category: "General", urgency: "Low"`
+  so submission never breaks on stage.
+
+## 10. Tech stack
+
+| Layer | Tech |
+|-------|------|
+| Frontend | React (Vite) + a chart lib (Recharts) |
+| Backend | FastAPI (Python) |
+| DB | MongoDB (Atlas free tier) via Motor/PyMongo |
+| AI | Mistral API (`mistral-small-latest`, JSON mode) |
+| Wiring | Vite dev proxy → FastAPI; CORS enabled on FastAPI |
+
+## 11. API surface (FastAPI)
+
+- `POST /complaints` → body `{description, location, photoUrl?}`; runs AI triage, saves,
+  returns the created complaint incl. `ticketId` + AI tags.
+- `GET /complaints` → list (admin), supports `?status=`, `?urgency=`, `?category=` filters.
+- `GET /complaints/{ticketId}` → single (citizen tracking).
+- `PATCH /complaints/{ticketId}` → `{status}` update (admin).
+- `GET /stats` → KPI aggregates (totals, by category, critical count, by status).
+
+## 12. Left to the builder
+
+- Exact category/department taxonomy (propose a sensible civic list in the prompt).
+- Visual styling / theme (clean, government-credible, demo-friendly).
+- Seed data content (~15 varied, realistic complaints).
+- Deploy targets (or run locally for the demo) — decide late.
+
+## 13. Build order (10h sketch — detailed plan next)
+
+1. (0–1h) Scaffold both services + Mongo Atlas + Vite proxy + CORS.
+2. (1–3h) `POST /complaints` + submit form + confirmation.
+3. (3–5h) **Mistral triage** — nail the prompt + JSON parsing + fallback.
+4. (5–7h) Admin dashboard: table, filters, status PATCH, KPI row.
+5. (7–9h) Charts + seed data + polish (loading/empty states).
+6. (9–10h) Demo rehearsal + (optional) deploy.
