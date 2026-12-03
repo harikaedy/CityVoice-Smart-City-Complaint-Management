@@ -30,10 +30,25 @@ class Settings(BaseSettings):
     mongo_server_selection_timeout_ms: int = Field(default=5000, ge=100)
     mongo_use_transactions: bool = True
 
-    # Mistral triage
+    # AI triage provider chain: tried in this order until one returns a valid
+    # result, all within `triage_timeout_seconds` (the total budget per call).
+    # JSON list or comma-separated in the env, e.g. TRIAGE_PROVIDERS=mistral,groq
+    triage_providers: Annotated[list[str], NoDecode] = ["mistral", "groq"]
+    triage_timeout_seconds: float = Field(default=8.0, gt=0)
+    # Cap for a single provider, so a hung provider leaves time for the next one.
+    triage_provider_timeout_seconds: float = Field(default=5.0, gt=0)
+    # After a permanent error (401/402/403/404: bad key, no billing, no access,
+    # unknown model) the provider is skipped for this long. 0 disables.
+    triage_provider_cooldown_seconds: int = Field(default=600, ge=0)
+
+    # Mistral (primary)
     mistral_api_key: str = ""
     mistral_model: str = "mistral-small-latest"
-    triage_timeout_seconds: float = Field(default=8.0, gt=0)
+
+    # Groq (fallback; OpenAI-compatible API, free developer plan, no card)
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
 
     # HTTP. Accepts a JSON list or a comma-separated string in the env.
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
@@ -70,6 +85,20 @@ class Settings(BaseSettings):
     @classmethod
     def _split_origins(cls, value: Any) -> Any:
         return _split_list(value)
+
+    @field_validator("triage_providers", mode="before")
+    @classmethod
+    def _split_triage_providers(cls, value: Any) -> Any:
+        return _split_list(value)
+
+    @field_validator("triage_providers")
+    @classmethod
+    def _normalize_triage_providers(cls, value: list[str]) -> list[str]:
+        seen: list[str] = []
+        for name in (item.strip().lower() for item in value):
+            if name and name not in seen:
+                seen.append(name)
+        return seen
 
     @field_validator("admin_emails", mode="before")
     @classmethod

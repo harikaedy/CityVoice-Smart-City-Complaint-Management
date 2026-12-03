@@ -137,6 +137,7 @@ class ComplaintRepository:
         urgency: Urgency,
         ai_summary: str,
         at: datetime,
+        provider: str | None = None,
         session: MongoSession = None,
     ) -> bool:
         """Replace a pending fallback triage with an AI result. False when the
@@ -150,6 +151,7 @@ class ComplaintRepository:
                     "urgency": str(urgency),
                     "aiSummary": ai_summary,
                     "triage.source": "ai",
+                    "triage.provider": provider,
                     "triage.pending": False,
                     "triage.updatedAt": at,
                 },
