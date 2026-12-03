@@ -137,8 +137,24 @@ A **position** is a seat in the hierarchy. A person *occupies* it.
 2. **Scope can only narrow:** `child.departments ⊆ parent.departments`, and `child.area` must lie within `parent.area`.
 3. **One minister per department:** a department can belong to at most one MINISTER position.
 4. **Kinds must follow the table above,** so a field officer can't create a minister.
-5. **Editing and removing:** you can edit, vacate or remove positions **in your subtree only**. Removing a position re-attaches its children to its parent, which keeps rule 2 true automatically, and re-routes its open complaints (§6.3).
-6. **The System Admin** can do all of the above anywhere, and is the only one who can create the CM and MLA seats.
+5. **Editing and removing:** you can edit, vacate or remove positions **in your subtree only**.
+   - Removing a position re-attaches its children to its parent, which keeps rule 2 true automatically, and re-routes its open complaints (§6.3).
+   - If re-attaching would break the kind table (e.g. District officers would end up directly under a Secretary), the removal is **blocked** with `POSITION_HAS_CHILDREN`. Move or remove those children first.
+6. **Permanent seats:**
+   - The **CM seat** and the **234 MLA seats** always exist. They are created at setup (or automatically at startup if missing) and can only be **vacated**, never removed.
+   - So the CM is always there as the last-resort assignee, even on a fresh install.
+7. **The System Admin** can do all of the above anywhere, and is the only one who can fill the CM and MLA seats.
+8. **Portfolio changes: the team moves with its department** (a cabinet reshuffle).
+   - **Trigger:** the CM gives department **D** to a minister, takes it back, or moves it from one minister to another.
+   - **What moves:** every position directly under the **old holder** whose departments are exactly within the moved set (e.g. *Secretary – D*), together with its whole subtree, is **re-parented under the new holder**.
+   - **What gets rewritten:**
+     - The `ancestors` of every moved position. This happens in **one transaction** with the portfolio change.
+     - The `assignedPath` of their open complaints. This happens through the outbox (`org.portfolio_changed`), is idempotent, and changes no assignee.
+   - **Split positions:** if a direct child covers **both moved and unmoved** departments (e.g. a Secretary for D and E, when only D moves), the change is **blocked** with `DEPARTMENT_SPLIT_REQUIRED`. That position must be narrowed or split first.
+   - **Same mechanism, by hand:** a **Move position** action re-parents a position and its subtree. The rules are:
+     - Both the old and the new parent must be in the mover's subtree.
+     - The scope must still fit inside the new parent's scope.
+     - The kind rules must allow the new parent.
 
 ### 4.5 People and roles
 - **Sign-in is unchanged:** Google, with an httpOnly session cookie.
@@ -149,7 +165,13 @@ A **position** is a seat in the hierarchy. A person *occupies* it.
   - One person can be all three. For example, a minister is also the MLA of their constituency, so they hold two positions.
 - **Joining:** a parent creates a position with an occupant email. The person gets it the **first time they sign in** with that (verified) Google email, with no separate invite flow.
 - **Positions are looked up on every request** (with a short cache), so a new or removed position takes effect **without signing in again**. The session token only carries identity.
-- **Multiple positions:** permissions are the union of all of them. The UI has an **"Acting as"** selector, so each action records which position took it.
+- **Multiple positions and "Acting as":** a person who holds several positions (e.g. a Minister who is also an MLA) always acts as **one** of them.
+  - **Every write** (status, comment, escalate, reassign, transfer, org changes) carries the **acting position** (`X-Acting-Position` header). The permission check is made against **that position alone**, and the audit log records it. A Collector who is also a Field officer can't change a status *as Collector*.
+  - **Reads** default to the acting position's scope. The dashboard offers an **"All my positions"** view, which is the union of all their scopes, for reading only.
+- **Dev sign-in (`AUTH_DEV_LOGIN`) and positions:**
+  - Positions are claimed through a **verified Google email**.
+  - In `ENVIRONMENT=development` only, dev sign-in can also claim positions. This makes it possible to switch between CM, MLA and officer during a demo.
+  - Production already refuses to start with dev sign-in enabled, so this can never be a way in there.
 - **Citizens** are unchanged: they see only their own complaints.
 
 ## 5. Permissions
@@ -195,10 +217,23 @@ The assigned officer and their chain via `assignedPath`, the Collector via scope
 - This is idempotent and uses the same algorithm as §6.1.
 - Example: a new Field officer for Saidapet automatically picks up the open Saidapet water complaints that were sitting with the Chennai district officer.
 - **Reassignment and department transfer** (manual) record an activity entry and emit `complaint.reassigned`.
+- **Automatic re-routing never undoes people's decisions.** Each complaint stores `assignmentSource: "auto" | "manual"`.
+  - Automatic re-routing (structure changes, AI re-triage) only moves complaints that are **`auto`-assigned and still `New`**.
+  - Manually assigned or transferred complaints are **pinned** to their assignee.
+  - **In Progress** work stays with the officer doing it.
+  - The only exception: if the pinned seat is **removed**, its complaints go to the parent (rule 5) and become `auto` again.
+- Any move (automatic or manual) **clears an active escalation**, because escalation is counted from the assignee.
+
+### 6.3a AI re-triage and routing
+- While the AI is down, a complaint falls back to the topic **"Other"**, which maps to **General Administration**, and is routed to that department's chain **in the complaint's own area**. It is marked "AI triage pending" as today.
+- When the queued re-triage succeeds, the topic, department and summary are updated. The complaint is **re-routed only if it is still `auto` + `New`**. Otherwise, the new suggestion is shown to the assignee, who can transfer it manually.
 
 ### 6.4 Escalation
 - **Escalating** sets `escalation = { level, byPositionId, at, note }` and marks the complaint **"Escalated"** for the assignee's **parent**. It appears at the top of their queue with a badge.
 - Each further escalation moves **one level up**. The audit log records everything.
+- **Vacant seats are skipped:** escalation goes to the next **occupied** ancestor, and records the vacant seats it passed.
+- **The top is the CM.** Escalating beyond the CM isn't possible; the button is disabled.
+- **Escalation clears** when the complaint is **Resolved**, or moved to another assignee. Reopening doesn't restore it; escalation history is kept in the activity log.
 - Time-limit-based **automatic** escalation is a later step (§11). The data model already supports it.
 
 ## 7. Data model changes (summary)
@@ -206,10 +241,10 @@ The assigned officer and their chain via `assignedPath`, the Collector via scope
 | Collection | Change |
 |---|---|
 | `positions` | **New** (§4.4). Indexes: `ancestors`, `parentId`, `occupant.email`, `(kind, scope.area.code)`, unique `(kind, scope.area.code)` for MLA, unique CM |
-| `complaints` | + `topic`, `departmentId`, `districtCode`, `constituencyCode`, `assignedPositionId`, `assignedPath[]`, `mlaPositionId`, `escalation`. Indexes: `(departmentId, districtCode, createdAt)`, `(constituencyCode, createdAt)`, `(assignedPath, status)` |
+| `complaints` | + `topic`, `departmentId`, `districtCode`, `constituencyCode`, `assignedPositionId`, `assignedPath[]`, `assignmentSource` (`auto`\|`manual`), `mlaPositionId`, `escalation`. Indexes: `(departmentId, districtCode, createdAt)`, `(constituencyCode, createdAt)`, `(assignedPath, status)` |
 | `complaint_comments` | **New**: `{ticketId, authorUserId, actingPositionId, body, createdAt}`, officials-only |
 | `users` | `role` field removed (derived); keeps identity |
-| `outbox` events | + `org.position_changed`, `complaint.reassigned`, `complaint.escalated`, `complaint.commented` |
+| `outbox` events | + `org.position_changed`, `org.portfolio_changed`, `complaint.reassigned`, `complaint.escalated`, `complaint.commented` |
 
 **Scoped visibility query:** each of the user's positions contributes one `$or` clause:
 
@@ -224,7 +259,9 @@ GET  /api/v1/ref/departments | /ref/districts | /ref/constituencies?district=   
 GET  /api/v1/auth/me                     -> + positions[], isSystemAdmin
 GET  /api/v1/org/tree                    -> my subtree(s); System Admin: whole tree
 POST /api/v1/org/positions               -> create a child position   (scope/kind rules, §4.4)
-PATCH/DELETE /api/v1/org/positions/{id}  -> edit / vacate / remove     (subtree only)
+PATCH/DELETE /api/v1/org/positions/{id}  -> edit / vacate / remove     (subtree only; CM & MLA: vacate only)
+POST /api/v1/org/positions/{id}/move     -> re-parent a position + its subtree (§4.4 rule 8)
+PUT  /api/v1/org/ministers/{id}/departments -> portfolio change; the team moves with the department
 POST /api/v1/admin/chief-minister | /admin/mlas        (System Admin)
 
 POST /api/v1/complaints                  -> + districtCode, constituencyCode (required)
@@ -233,7 +270,7 @@ PATCH /api/v1/complaints/{id}            -> status (assignee or ancestor only, �
 POST /api/v1/complaints/{id}/comments | /escalate | /reassign | /transfer-department
 GET  /api/v1/stats                       -> scoped the same way
 ```
-Errors reuse `{detail, code}`. New codes: `OUT_OF_SCOPE`, `INVALID_POSITION_KIND`, `DEPARTMENT_ALREADY_HELD`, `POSITION_HAS_CHILDREN` (only where reparenting isn't allowed).
+Errors reuse `{detail, code}`. New codes: `OUT_OF_SCOPE`, `INVALID_POSITION_KIND`, `DEPARTMENT_ALREADY_HELD`, `POSITION_HAS_CHILDREN` (removal would break the kind table), `DEPARTMENT_SPLIT_REQUIRED` (a portfolio change would split a position), `PERMANENT_SEAT` (removing the CM or an MLA seat), `ACTING_POSITION_REQUIRED` (a write without a valid acting position).
 
 ## 9. Screens (text sketches)
 
@@ -294,3 +331,10 @@ System Admin: set the CM · MLA seats per constituency (table) · repair the tre
 | 10 | The officials' comment thread is not visible to citizens in v1. | Coordinator's call |
 | 11 | Removing a position re-attaches its children to its parent and re-routes its complaints. | Coordinator's call |
 | 12 | An optional Chief Secretary position; by default Collectors sit under the CM. | Coordinator's call |
+| 13 | "Acting as" is enforced: each write is checked against the one acting position and recorded in the audit log; reads default to that position, with a read-only "All my positions" view. | Coordinator's call |
+| 14 | Automatic re-routing only moves `auto`-assigned `New` complaints; manual assignments are pinned; any move clears escalation. | Coordinator's call |
+| 15 | The CM and MLA seats are permanent (vacate only). Removing a seat whose re-parenting would break the kind table is blocked. | Coordinator's call |
+| 16 | During an AI outage, complaints fall back to General Administration in their own area; a successful re-triage re-routes only `auto` + `New` complaints. | Coordinator's call |
+| 17 | Escalation skips vacant seats, stops at the CM, and clears on Resolved or on a move. | Coordinator's call |
+| 18 | Dev sign-in can claim positions only in `ENVIRONMENT=development` (production refuses dev sign-in). | Coordinator's call |
+| 19 | Portfolio changes: the department's team moves automatically to the new holder (position `ancestors` updated in the same transaction; complaint `assignedPath` updated through the outbox). A position spanning moved and unmoved departments blocks the change. A manual "Move position" tool uses the same mechanism. | User |
