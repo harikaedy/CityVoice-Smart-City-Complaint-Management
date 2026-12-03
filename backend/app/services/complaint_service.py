@@ -5,7 +5,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 from app.core.clock import Clock, utcnow
 from app.core.config import Settings
@@ -18,6 +18,7 @@ from app.core.errors import (
     ServiceUnavailableError,
 )
 from app.domain.enums import ComplaintStatus, EventType
+from app.domain.public_listing import haversine_km, sort_rows
 from app.domain.rules import can_transition
 from app.outbox.unit_of_work import Session, UnitOfWork
 from app.repositories.complaint_repository import ComplaintRepository
@@ -53,6 +54,7 @@ from app.schemas.events import (
     OutboxEvent,
 )
 from app.schemas.idempotency import IdempotencyRecord, request_hash
+from app.schemas.public_complaint import PublicComplaintFilters, PublicComplaintRead
 from app.schemas.triage import description_hash
 from app.schemas.user import CurrentUser
 from app.services.geo_service import GeoService
@@ -78,6 +80,23 @@ class CreateOutcome:
 
     complaint: ComplaintRead
     replayed: bool = False
+
+
+def _public_read(row: dict[str, object]) -> PublicComplaintRead:
+    """A public list row from a projected document. Never the point itself."""
+    return PublicComplaintRead.model_validate(
+        {
+            "ticketId": row["ticketId"],
+            "category": row["category"],
+            "department": row["department"],
+            "urgency": row["urgency"],
+            "status": row["status"],
+            "areaName": row.get("areaName"),
+            "createdAt": row["createdAt"],
+            "approxLocation": bool(row.get("coordinates")),
+            "distanceKm": row.get("distanceKm"),
+        }
+    )
 
 
 class ComplaintService:
@@ -398,6 +417,46 @@ class ComplaintService:
         return Page[ComplaintRead](
             items=[item.to_read() for item in items],
             total=total,
+            limit=filters.limit,
+            offset=filters.offset,
+        )
+
+    async def list_public(self, filters: PublicComplaintFilters) -> Page[PublicComplaintRead]:
+        """The public list (no sign-in). Safe fields only.
+
+        Near-me: the database narrows to a bounding box, then the exact circle
+        check, sort and paging happen here, so the distance is exact.
+        """
+        if not filters.is_near or filters.lat is None or filters.lng is None:
+            rows, total = await asyncio.gather(
+                self._complaints.search_public(filters),
+                self._complaints.count_public(filters),
+            )
+            return Page[PublicComplaintRead](
+                items=[_public_read(row) for row in rows],
+                total=total,
+                limit=filters.limit,
+                offset=filters.offset,
+            )
+
+        in_range: list[dict[str, object]] = []
+        for row in await self._complaints.near_candidates(filters):
+            point = row.get("coordinates")
+            if not point:
+                continue
+            distance = haversine_km(filters.lat, filters.lng, point["lat"], point["lng"])
+            if distance > filters.radius_km:
+                continue
+            created = row["createdAt"]
+            if created.tzinfo is None:  # a naive read: Mongo stores UTC
+                created = created.replace(tzinfo=timezone.utc)
+            in_range.append({**row, "createdAt": created, "distanceKm": round(distance, 3)})
+
+        ordered = sort_rows(in_range, filters.sort)
+        page = ordered[filters.offset : filters.offset + filters.limit]
+        return Page[PublicComplaintRead](
+            items=[_public_read(row) for row in page],
+            total=len(ordered),
             limit=filters.limit,
             offset=filters.offset,
         )
