@@ -88,13 +88,43 @@ class IdempotencyKeyReusedError(AppError):
     status_code = 409
 
 
+class RateLimitedError(AppError):
+    """Too many requests in the current window; carries a `Retry-After` header."""
+
+    code = "RATE_LIMITED"
+    status_code = 429
+
+    def __init__(self, message: str, *, retry_after_seconds: int) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = max(1, int(retry_after_seconds))
+        self.headers = {"Retry-After": str(self.retry_after_seconds)}
+
+
+class InvalidMapsLinkError(AppError):
+    """No coordinates could be extracted from a pasted Google Maps link."""
+
+    code = "INVALID_MAPS_LINK"
+    status_code = 422
+
+
+class GeocodingUnavailableError(AppError):
+    """The reverse geocoder (Nominatim) did not answer in time."""
+
+    code = "GEOCODING_UNAVAILABLE"
+    status_code = 503
+
+
 def _error_body(detail: str, code: str) -> dict[str, str]:
     return {"detail": detail, "code": code}
 
 
 async def _app_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)
-    return JSONResponse(status_code=exc.status_code, content=_error_body(exc.message, exc.code))
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=_error_body(exc.message, exc.code),
+        headers=getattr(exc, "headers", None),
+    )
 
 
 async def _http_error_handler(_: Request, exc: Exception) -> JSONResponse:

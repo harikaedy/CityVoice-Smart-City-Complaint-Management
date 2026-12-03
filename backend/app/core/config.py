@@ -75,6 +75,45 @@ class Settings(BaseSettings):
     # Demo-only email login without Google. Never enable in a real deployment.
     auth_dev_login: bool = False
 
+    # Anonymous device cookie (random, httpOnly, 1 year). Rate limits for
+    # endpoints that work without sign-in are counted per device, not per IP:
+    # behind the Vite proxy / dev tunnel every request has the same IP.
+    device_cookie_name: str = "cv_did"
+    device_cookie_max_age_days: int = Field(default=365, ge=1)
+
+    # Rate limits (fixed windows, counters in Mongo `rate_limits`). Each limit
+    # applies per device and, when signed in, per user as well; the global
+    # ceilings protect the free AI / geocoding quotas even if cookies are cleared.
+    rate_limit_enabled: bool = True
+    rate_limit_preview_per_minute: int = Field(default=10, ge=1)
+    rate_limit_preview_per_day: int = Field(default=100, ge=1)
+    rate_limit_preview_global_per_day: int = Field(default=600, ge=1)
+    rate_limit_geo_per_minute: int = Field(default=30, ge=1)
+    rate_limit_geo_per_day: int = Field(default=300, ge=1)
+    rate_limit_geo_global_per_day: int = Field(default=5000, ge=1)
+
+    # AI triage preview (`POST /triage/preview`): how long a preview can be
+    # reused, both for an identical description and by `previewId` on submit.
+    triage_preview_ttl_minutes: int = Field(default=15, ge=1, le=24 * 60)
+
+    # Reverse geocoding via OpenStreetMap Nominatim (usage policy: <= 1 req/s,
+    # an application User-Agent, and caching).
+    nominatim_url: str = "https://nominatim.openstreetmap.org/reverse"
+    nominatim_user_agent: str = "CityVoice/1.0"
+    nominatim_min_interval_seconds: float = Field(default=1.0, ge=0)
+    nominatim_timeout_seconds: float = Field(default=5.0, gt=0)
+    geocode_cache_ttl_days: int = Field(default=30, ge=1)
+    # Budget for the best-effort area-name lookup while creating a complaint.
+    complaint_geocode_timeout_seconds: float = Field(default=2.0, gt=0)
+    # Google Maps short links: redirect hops and total time allowed.
+    maps_link_max_redirects: int = Field(default=5, ge=0, le=10)
+    maps_link_timeout_seconds: float = Field(default=3.0, gt=0)
+
+    # Notifications (in-app bell) are kept this long.
+    notification_ttl_days: int = Field(default=90, ge=1)
+    # `GET /stats/public` is cached in memory for this long.
+    public_stats_cache_seconds: float = Field(default=60.0, ge=0)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: Any) -> Any:

@@ -1,16 +1,32 @@
 """Complaint request/response schemas and the persisted document shape."""
 
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.domain.enums import ComplaintStatus, TriageSource, Urgency
+from app.domain.enums import (
+    OPEN_STATUS_FILTER,
+    ComplaintSort,
+    ComplaintStatus,
+    LocationSource,
+    TriageSource,
+    Urgency,
+)
 from app.domain.taxonomy import CATEGORIES
 from app.schemas.common import CamelModel, UtcDatetime
 
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
+PREVIEW_ID_PATTERN = r"^[A-Za-z0-9_-]{8,64}$"
+MAX_SEARCH_LENGTH = 100
+
+
+class Coordinates(CamelModel):
+    """A WGS84 point: `{lat, lng}`."""
+
+    lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    lng: float = Field(ge=-180, le=180, allow_inf_nan=False)
 
 
 class ComplaintCreate(CamelModel):
@@ -21,6 +37,18 @@ class ComplaintCreate(CamelModel):
     description: str = Field(min_length=10, max_length=2000)
     location: str = Field(min_length=2, max_length=200)
     photo_url: str | None = Field(default=None, max_length=2048)
+    # A stored AI preview to reuse (only if its description hash matches).
+    # The client never sends triage results itself.
+    preview_id: str | None = Field(default=None, pattern=PREVIEW_ID_PATTERN)
+    coordinates: Coordinates | None = None
+    location_source: LocationSource | None = None
+
+    @field_validator("preview_id", mode="before")
+    @classmethod
+    def _blank_preview_is_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("photo_url", mode="before")
     @classmethod
@@ -59,6 +87,9 @@ class TriageState(CamelModel):
     pending: bool = False
     attempts: int = Field(default=0, ge=0)
     updated_at: UtcDatetime
+    # How long the AI took to classify it (ms), for the public stats. A reused
+    # preview keeps the preview's latency. None for older documents.
+    latency_ms: int | None = Field(default=None, ge=0)
 
 
 class ComplaintRead(CamelModel):
@@ -77,6 +108,9 @@ class ComplaintRead(CamelModel):
     created_at: UtcDatetime
     updated_at: UtcDatetime
     triage: TriageState
+    # Null for complaints filed without a point (and for older documents).
+    coordinates: Coordinates | None = None
+    location_source: LocationSource | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -107,6 +141,9 @@ class ComplaintDocument(ComplaintRead):
     # no owner, so only admins can see it.
     owner_id: str | None = None
     owner_email: str | None = None
+    # Readable "Locality, City" resolved from `coordinates` (best effort).
+    # Internal; shown only on the public share view.
+    area_name: str | None = None
 
     def to_read(self) -> ComplaintRead:
         return ComplaintRead.model_validate(self.model_dump())
@@ -130,12 +167,34 @@ class PageParams(BaseModel):
     offset: int = Field(default=0, ge=0)
 
 
+class MyComplaintsParams(PageParams):
+    """Query parameters of `GET /api/v1/me/complaints`.
+
+    `status` is one of the statuses, or `Open` (= New or In Progress) for the
+    "Open" chip in Mine.
+    """
+
+    status: ComplaintStatus | Literal["Open"] | None = None
+
+    @property
+    def statuses(self) -> list[ComplaintStatus] | None:
+        if self.status is None:
+            return None
+        if self.status == OPEN_STATUS_FILTER:
+            return [ComplaintStatus.NEW, ComplaintStatus.IN_PROGRESS]
+        return [ComplaintStatus(self.status)]
+
+
 class ComplaintFilters(BaseModel):
     """Query parameters of `GET /api/v1/complaints`."""
 
     status: ComplaintStatus | None = None
     urgency: Urgency | None = None
     category: str | None = None
+    # Ticket ID (exact or prefix, case-insensitive), or case-insensitive text
+    # in the AI summary or the location.
+    q: str | None = Field(default=None, max_length=MAX_SEARCH_LENGTH)
+    sort: ComplaintSort = ComplaintSort.NEWEST
     limit: int = Field(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE)
     offset: int = Field(default=0, ge=0)
 
@@ -145,3 +204,10 @@ class ComplaintFilters(BaseModel):
         if value is not None and value not in CATEGORIES:
             raise ValueError(f"unknown category; expected one of: {', '.join(CATEGORIES)}")
         return value
+
+    @field_validator("q")
+    @classmethod
+    def _blank_query_is_none(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None

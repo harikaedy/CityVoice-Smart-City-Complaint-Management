@@ -9,6 +9,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app.core.database import USERS
+from app.domain.enums import Role
 from app.repositories.base import Document, MongoSession
 from app.schemas.user import UserDocument, UserLogin
 
@@ -29,6 +30,11 @@ class UserRepository:
             return None
         doc = await self._collection.find_one({"_id": oid}, session=session)
         return self._to_model(doc) if doc is not None else None
+
+    async def list_ids_by_role(self, role: Role, session: MongoSession = None) -> list[str]:
+        """Ids of every user with `role` (e.g. the admins to notify)."""
+        cursor = self._collection.find({"role": str(role)}, {"_id": 1}, session=session)
+        return [str(doc["_id"]) async for doc in cursor]
 
     async def upsert_login(
         self,

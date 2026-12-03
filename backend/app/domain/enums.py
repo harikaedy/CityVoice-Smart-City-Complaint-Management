@@ -27,6 +27,32 @@ class EventType(StrEnum):
     COMPLAINT_TRIAGE_REQUESTED = "complaint.triage_requested"
 
 
+class LocationSource(StrEnum):
+    """How the citizen gave the location (spec §7.3)."""
+
+    GPS = "gps"
+    MAP = "map"
+    MAPS_LINK = "maps_link"
+    TEXT = "text"
+
+
+class ComplaintSort(StrEnum):
+    NEWEST = "newest"
+    OLDEST = "oldest"
+    # Critical > High > Low, then newest first.
+    URGENCY = "urgency"
+
+
+# Pseudo-status accepted by `GET /me/complaints?status=`: New or In Progress.
+OPEN_STATUS_FILTER = "Open"
+
+
+class NotificationType(StrEnum):
+    STATUS_CHANGED = "status_changed"
+    RETRIAGED = "retriaged"
+    NEW_CRITICAL = "new_critical"
+
+
 class Role(StrEnum):
     CITIZEN = "citizen"
     ADMIN = "admin"
