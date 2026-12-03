@@ -2,12 +2,13 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import auth, complaints, geo, health, me, notifications, share, stats, triage
+from app.api.v1 import auth, complaints, geo, health, media, me, notifications, share, stats, triage
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth.router)
 api_router.include_router(me.router)
 api_router.include_router(complaints.router)
+api_router.include_router(media.router)
 api_router.include_router(share.router)
 api_router.include_router(triage.router)
 api_router.include_router(geo.router)

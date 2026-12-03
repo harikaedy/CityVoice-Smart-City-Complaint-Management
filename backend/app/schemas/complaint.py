@@ -29,6 +29,18 @@ class Coordinates(CamelModel):
     lng: float = Field(ge=-180, le=180, allow_inf_nan=False)
 
 
+PHOTO_PUBLIC_ID_PATTERN = r"^[A-Za-z0-9_/-]{1,200}$"
+
+
+class ComplaintPhoto(CamelModel):
+    """An attached upload: `{url, publicId, width, height}` (Cloudinary)."""
+
+    url: str
+    public_id: str
+    width: int = Field(ge=1)
+    height: int = Field(ge=1)
+
+
 class ComplaintCreate(CamelModel):
     """Body of `POST /api/v1/complaints`."""
 
@@ -37,6 +49,8 @@ class ComplaintCreate(CamelModel):
     description: str = Field(min_length=10, max_length=2000)
     location: str = Field(min_length=2, max_length=200)
     photo_url: str | None = Field(default=None, max_length=2048)
+    # An upload of this user from POST /media/complaint-photo, attached once.
+    photo_public_id: str | None = Field(default=None, pattern=PHOTO_PUBLIC_ID_PATTERN)
     # A stored AI preview to reuse (only if its description hash matches).
     # The client never sends triage results itself.
     preview_id: str | None = Field(default=None, pattern=PREVIEW_ID_PATTERN)
@@ -50,7 +64,7 @@ class ComplaintCreate(CamelModel):
             return None
         return value
 
-    @field_validator("photo_url", mode="before")
+    @field_validator("photo_url", "photo_public_id", mode="before")
     @classmethod
     def _blank_photo_is_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
@@ -99,6 +113,9 @@ class ComplaintRead(CamelModel):
     description: str
     location: str
     photo_url: str | None = None
+    # The uploaded image (Cloudinary). Null when none, and for older documents.
+    # Returned to the owner and admins only; never on the public share view.
+    photo: ComplaintPhoto | None = None
     category: str
     department: str
     urgency: Urgency
@@ -141,6 +158,8 @@ class ComplaintDocument(ComplaintRead):
     # no owner, so only admins can see it.
     owner_id: str | None = None
     owner_email: str | None = None
+    # Greeting in the status email ("Hello {ownerName},"). None for older documents.
+    owner_name: str | None = None
     # Readable "Locality, City" resolved from `coordinates` (best effort).
     # Internal; shown only on the public share view.
     area_name: str | None = None

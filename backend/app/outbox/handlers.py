@@ -7,15 +7,17 @@ be idempotent (keyed on `eventId`) and tolerant of out-of-order delivery.
 
 import logging
 from collections import defaultdict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import Protocol
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.clock import Clock, utcnow
+from app.core.config import Settings, get_settings
 from app.domain.enums import EventType, NotificationType, Role, Urgency
 from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.complaint_repository import ComplaintRepository
+from app.repositories.email_delivery_repository import EmailDeliveryRepository
 from app.repositories.notification_repository import NotificationRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.events import (
@@ -30,6 +32,9 @@ from app.schemas.notification import (
     TITLE_STATUS_CHANGED,
     NotificationDocument,
 )
+from app.services.email.base import EmailMessage, EmailSender
+from app.services.email.senders import build_email_sender
+from app.services.email.templates import citizen_message, team_message
 from app.services.triage_service import Triage, triage
 
 TriageFn = Callable[[str], Awaitable[Triage]]
@@ -267,12 +272,105 @@ class RetriageHandler:
         )
 
 
+class EmailHandler:
+    """Emails the citizen and every admin when a complaint's status changes.
+
+    * Citizen: `ownerEmail`, when the complaint has one (seed data has none).
+      Gets the citizen template.
+    * Team copy: every address in `ADMIN_EMAILS`, the admin who made the change
+      included. Gets the team template.
+    * Recipients are lower-cased and de-duplicated. An address that is both the
+      owner and an admin gets only the citizen message.
+
+    Idempotent: each recipient has an `email_deliveries` record keyed
+    `"<eventId>:<recipient>"`, written after the send. A redelivered event
+    skips recipients already recorded. A send failure raises, so the relay
+    retries with backoff. Logs carry the ticket id and counts only.
+    """
+
+    name = "email"
+
+    def __init__(
+        self,
+        *,
+        settings: Settings,
+        sender: EmailSender,
+        deliveries: EmailDeliveryRepository,
+        clock: Clock = utcnow,
+    ) -> None:
+        self._settings = settings
+        self._sender = sender
+        self._deliveries = deliveries
+        self._clock = clock
+
+    async def handle(self, event: OutboxEvent) -> None:
+        payload = event.parsed_payload()
+        if not isinstance(payload, ComplaintStatusChangedPayload):  # pragma: no cover
+            return
+        public_url = self._settings.app_public_url
+        sent = 0
+        already_sent = 0
+        for address, is_citizen in status_email_recipients(
+            payload.owner_email, self._settings.admin_emails
+        ):
+            key = f"{event.event_id}:{address}"
+            if await self._deliveries.was_sent(key):
+                already_sent += 1
+                continue
+            render = citizen_message if is_citizen else team_message
+            subject, html_body, text = render(payload, public_url=public_url)
+            await self._sender.send(
+                EmailMessage(
+                    to=address,
+                    subject=subject,
+                    html=html_body,
+                    text=text,
+                    idempotency_key=key,
+                )
+            )
+            await self._deliveries.mark_sent(key, self._clock())
+            sent += 1
+        logger.info(
+            "status email handled event_id=%s ticket_id=%s sent=%d already_sent=%d",
+            event.event_id,
+            payload.ticket_id,
+            sent,
+            already_sent,
+        )
+
+
+def status_email_recipients(
+    owner_email: str | None, admin_emails: Iterable[str]
+) -> list[tuple[str, bool]]:
+    """`(address, is_citizen)` pairs: the citizen first (when there is one),
+    then each admin. Lower-cased; an address appears once."""
+    recipients: list[tuple[str, bool]] = []
+    seen: set[str] = set()
+    if owner_email and owner_email.strip():
+        citizen = owner_email.strip().lower()
+        seen.add(citizen)
+        recipients.append((citizen, True))
+    for admin in admin_emails:
+        address = admin.strip().lower()
+        if address and address not in seen:
+            seen.add(address)
+            recipients.append((address, False))
+    return recipients
+
+
 RegistryFactory = Callable[[AsyncIOMotorDatabase], HandlerRegistry]
 
 
 def build_default_registry(
-    db: AsyncIOMotorDatabase, *, triage_fn: TriageFn = triage
+    db: AsyncIOMotorDatabase,
+    *,
+    triage_fn: TriageFn = triage,
+    settings: Settings | None = None,
+    email_sender: EmailSender | None = None,
 ) -> HandlerRegistry:
+    """The production wiring. `settings` and `email_sender` default to the
+    process settings and the configured sender; tests pass their own."""
+    settings = settings or get_settings()
     registry = HandlerRegistry()
     complaints = ComplaintRepository(db)
     audit = AuditLogHandler(AuditLogRepository(db))
@@ -282,10 +380,16 @@ def build_default_registry(
         notifications=NotificationRepository(db),
     )
     retriage = RetriageHandler(complaints, triage_fn=triage_fn)
+    email = EmailHandler(
+        settings=settings,
+        sender=email_sender or build_email_sender(settings),
+        deliveries=EmailDeliveryRepository(db),
+    )
     for event_type in EventType:
         registry.register(event_type, audit)
     registry.register(EventType.COMPLAINT_CREATED, notify)
     registry.register(EventType.COMPLAINT_STATUS_CHANGED, notify)
+    registry.register(EventType.COMPLAINT_STATUS_CHANGED, email)
     registry.register(EventType.COMPLAINT_TRIAGE_REQUESTED, retriage)
     # After the re-triage: notifies the owner once the AI result has landed.
     registry.register(EventType.COMPLAINT_TRIAGE_REQUESTED, notify)

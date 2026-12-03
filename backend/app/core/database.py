@@ -29,6 +29,8 @@ GEOCODE_CACHE = "geocode_cache"
 GEOCODE_SEARCH_CACHE = "geocode_search_cache"
 NOTIFICATIONS = "notifications"
 SHARE_LINKS = "share_links"
+MEDIA_UPLOADS = "media_uploads"
+EMAIL_DELIVERIES = "email_deliveries"
 
 PROCESSED_OUTBOX_TTL_SECONDS = 7 * 24 * 60 * 60
 # Name of the settings-driven TTL index on `createdAt` (idempotency keys,
@@ -79,6 +81,13 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("token", ASCENDING)], name="uniq_token", unique=True),
         IndexModel([("ticketId", ASCENDING), ("revoked", ASCENDING)], name="ticketId_revoked"),
     ],
+    # Photo uploads (`_id` = Cloudinary publicId). `expireAt` is set only while
+    # the upload is unused and removed when a complaint attaches it, so the TTL
+    # never touches a photo that is in use. See MediaRepository.
+    MEDIA_UPLOADS: [
+        IndexModel([("expireAt", ASCENDING)], name="ttl_expireAt", expireAfterSeconds=0),
+    ],
+    # `email_deliveries` is keyed by `_id` = "<eventId>:<recipient>" (no extra index).
     # `counters` is keyed by `_id` (the sequence name); no extra index needed.
     # `geocode_cache` is keyed by `_id` (rounded "lat,lng").
     # Collections with a settings-driven TTL: see `_settings_indexes`.

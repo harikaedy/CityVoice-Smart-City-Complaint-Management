@@ -29,6 +29,7 @@ DAY = 86400
 class RateBucket(StrEnum):
     PREVIEW = "preview"
     GEO = "geo"
+    UPLOAD = "upload"
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,8 @@ class RatePolicy:
     per_client: tuple[WindowLimit, ...]
     # Shared by everyone.
     global_limits: tuple[WindowLimit, ...] = ()
+    # False counts only the user (signed-in-only endpoints such as uploads).
+    by_device: bool = True
 
 
 def policies_from_settings(settings: Settings) -> dict[RateBucket, RatePolicy]:
@@ -60,6 +63,10 @@ def policies_from_settings(settings: Settings) -> dict[RateBucket, RatePolicy]:
                 WindowLimit(settings.rate_limit_geo_per_day, DAY),
             ),
             global_limits=(WindowLimit(settings.rate_limit_geo_global_per_day, DAY),),
+        ),
+        RateBucket.UPLOAD: RatePolicy(
+            per_client=(WindowLimit(settings.rate_limit_upload_per_day, DAY),),
+            by_device=False,
         ),
     }
 
@@ -102,7 +109,7 @@ class RateLimiter:
             return
         policy = self._policies[bucket]
         now = self._clock()
-        clients = [("device", device_id)]
+        clients: list[tuple[str, str]] = [("device", device_id)] if policy.by_device else []
         if user_id:
             clients.append(("user", user_id))
         scoped = [

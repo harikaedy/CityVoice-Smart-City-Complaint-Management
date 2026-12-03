@@ -14,6 +14,7 @@ import { formatDateTime, formatRelative } from '@/lib/format.js'
 import { statusLabel, statusTone } from '@/lib/labels.js'
 import { normalizeTicketId } from '@/lib/ticket.js'
 import { CopyButton } from '@/features/report/CopyButton.jsx'
+import { safePhotoUrl } from '@/features/report/photo-utils.js'
 import { TriageSummary } from '@/features/report/TriageSummary.jsx'
 import { ShareMenu } from './ShareMenu.jsx'
 import { StatusTimeline } from './StatusTimeline.jsx'
@@ -84,6 +85,7 @@ function ComplaintDetail({ ticketId, userId }) {
   const complaint = useResource(`complaint:${userId}:${ticketId}`, () => getComplaint(ticketId))
   const data = complaint.data
   const pending = Boolean(data?.triage?.pending)
+  const photoUrl = safePhotoUrl(data?.photo?.url)
   usePendingPoll(complaint.status === 'success' && pending, complaint.reload)
 
   if (complaint.status === 'loading' || complaint.status === 'idle') {
@@ -188,6 +190,28 @@ function ComplaintDetail({ ticketId, userId }) {
             <blockquote className="border-l-2 border-primary/40 pl-3 text-sm whitespace-pre-line text-foreground/90">
               {data.description}
             </blockquote>
+          )}
+          {photoUrl && (
+            <div className="grid gap-1.5">
+              <span className="text-xs text-muted-foreground">{t('detail.photo')}</span>
+              <a
+                href={photoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group grid gap-1.5 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <img
+                  src={photoUrl}
+                  alt={t('detail.photoAlt', { ticketId: data.ticketId })}
+                  loading="lazy"
+                  className="h-48 w-full rounded-xl border object-cover"
+                />
+                <span className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary-text underline-offset-4 group-hover:underline sm:min-h-6">
+                  {t('detail.viewPhoto')}
+                  <ExternalLink className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                </span>
+              </a>
+            </div>
           )}
           <dl className="grid gap-3 text-sm">
             <div className="grid gap-0.5">

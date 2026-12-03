@@ -7,7 +7,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  * Stored in sessionStorage under `cv:submit-draft` (read by `src/lib/draft.js`
  * to decide whether sign-out needs a confirmation — keep the key and shape):
  *   { v: 1,
- *     values: {description, location, photoUrl, coordinates, locationSource},
+ *     values: {description, location, coordinates, locationSource},
+ *     // Photos are never stored: a File can't live in sessionStorage.
  *     attempt: {key, fingerprint} | null,
  *     previews: number,            // AI previews used by this draft (max 3, spec §10)
  *     savedAt }
@@ -29,7 +30,6 @@ const LOCATION_SOURCES = ['gps', 'map', 'maps_link', 'text']
 export const EMPTY_DRAFT_VALUES = Object.freeze({
   description: '',
   location: '',
-  photoUrl: '',
   coordinates: null,
   locationSource: null,
 })
@@ -64,7 +64,6 @@ export function normalizeDraftValues(values) {
   return {
     description: asString(values?.description),
     location: asString(values?.location),
-    photoUrl: asString(values?.photoUrl),
     coordinates: asCoordinates(values?.coordinates),
     locationSource: asSource(values?.locationSource),
   }
@@ -90,9 +89,7 @@ function readDraft() {
 }
 
 function hasContent(values) {
-  return Boolean(
-    values.description.trim() || values.location.trim() || values.photoUrl.trim() || values.coordinates,
-  )
+  return Boolean(values.description.trim() || values.location.trim() || values.coordinates)
 }
 
 function writeDraft(draft) {
@@ -146,14 +143,14 @@ function newIdempotencyKey() {
 
 /**
  * Stable identity of a request body: same fields, same values -> same fingerprint.
- * Covers every field we send, so a retry with a different location pin or
+ * Covers every field we send, so a retry with a different location pin, photo or
  * preview gets a fresh key instead of a 409 IDEMPOTENCY_KEY_REUSED.
  */
 function fingerprintOf(body) {
   return JSON.stringify([
     body.description ?? '',
     body.location ?? '',
-    body.photoUrl ?? '',
+    body.photoPublicId ?? '',
     body.coordinates ? [body.coordinates.lat, body.coordinates.lng] : null,
     body.locationSource ?? null,
     body.previewId ?? null,
@@ -162,7 +159,7 @@ function fingerprintOf(body) {
 
 /**
  * @returns {{
- *   initialValues: {description, location, photoUrl, coordinates, locationSource},
+ *   initialValues: {description, location, coordinates, locationSource},
  *   initialPreviews: number,     // AI previews this draft already used
  *   restored: boolean,           // a non-empty draft was found on mount
  *   save(values): void,          // debounced (~400 ms) auto-save

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { notify } from '@/lib/notify.js'
 import { copyText, shareUrl } from './clipboard.js'
 import { CopyButton } from './CopyButton.jsx'
+import { safePhotoUrl } from './photo-utils.js'
 import { TriageSummary } from './TriageSummary.jsx'
 
 /**
@@ -19,6 +20,7 @@ export function SuccessCard({ complaint, onReset }) {
   const headingRef = useRef(null)
   const [share, setShare] = useState({ status: 'idle', url: null }) // idle | loading | copied | manual
   const ticketId = complaint.ticketId
+  const photoUrl = safePhotoUrl(complaint.photo?.url)
 
   // Move focus to the result so keyboard and screen-reader users land on it.
   useEffect(() => {
@@ -74,6 +76,20 @@ export function SuccessCard({ complaint, onReset }) {
         </div>
         <CopyButton text={ticketId} label={t('success.copyTicket', { ticketId })} />
       </div>
+
+      {photoUrl && (
+        <div className="flex items-center gap-3 rounded-xl border bg-background p-3">
+          <img
+            src={photoUrl}
+            alt={t('success.photoAlt')}
+            width={56}
+            height={56}
+            loading="lazy"
+            className="size-14 shrink-0 rounded-lg border object-cover"
+          />
+          <span className="text-sm text-muted-foreground">{t('success.photoAttached')}</span>
+        </div>
+      )}
 
       <div className="grid gap-2">
         <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('success.aiTitle')}</h3>

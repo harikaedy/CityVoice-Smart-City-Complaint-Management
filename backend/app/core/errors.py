@@ -114,6 +114,42 @@ class GeocodingUnavailableError(AppError):
     status_code = 503
 
 
+class PhotoTooLargeError(AppError):
+    code = "PHOTO_TOO_LARGE"
+    status_code = 413
+
+
+class PhotoUnsupportedTypeError(AppError):
+    """Magic bytes are not JPEG, PNG or WebP (the file name and MIME are ignored)."""
+
+    code = "PHOTO_UNSUPPORTED_TYPE"
+    status_code = 415
+
+
+class PhotoInvalidError(AppError):
+    code = "PHOTO_INVALID"
+    status_code = 422
+
+
+class PhotoNotFoundError(AppError):
+    """The photo is not an unused upload of this user (unknown, someone else's, or already attached)."""
+
+    code = "PHOTO_NOT_FOUND"
+    status_code = 422
+
+
+class PhotoUploadFailedError(AppError):
+    """Cloudinary rejected or did not answer the upload (an upstream failure)."""
+
+    code = "PHOTO_UPLOAD_FAILED"
+    status_code = 502
+
+
+class MediaNotConfiguredError(AppError):
+    code = "MEDIA_NOT_CONFIGURED"
+    status_code = 503
+
+
 def _error_body(detail: str, code: str) -> dict[str, str]:
     return {"detail": detail, "code": code}
 

@@ -1,14 +1,18 @@
 """Fakes and helpers shared by the API tests (no network anywhere)."""
 
+import io
 import json
 from typing import Any
 
 import httpx
+from PIL import Image
 
 from app.core.config import Settings
-from app.core.errors import GeocodingUnavailableError
+from app.core.errors import GeocodingUnavailableError, PhotoUploadFailedError
 from app.outbox.handlers import build_default_registry
 from app.outbox.relay import OutboxRelay
+from app.schemas.media import StoredImage
+from app.services.email.base import EmailDeliveryError, EmailMessage
 
 ADMIN_EMAIL = "admin@example.com"
 API = "/api/v1"
@@ -106,7 +110,68 @@ async def file_complaint(
     return response.json()
 
 
-async def run_relay(db: Any, settings: Settings) -> int:
-    """Deliver every due outbox event once (in-process, like the API relay)."""
-    relay = OutboxRelay(db, build_default_registry(db), settings)
+class FakeImageStore:
+    """Stands in for Cloudinary: keeps the uploaded bytes, returns a fake URL.
+    `fail=True` simulates a storage outage."""
+
+    def __init__(self) -> None:
+        self.uploads: list[tuple[bytes, str]] = []
+        self.fail = False
+
+    async def upload(self, data: bytes, *, folder: str) -> StoredImage:
+        if self.fail:
+            raise PhotoUploadFailedError("storage down (test)")
+        self.uploads.append((data, folder))
+        with Image.open(io.BytesIO(data)) as image:
+            width, height = image.size
+        public_id = f"{folder}/photo{len(self.uploads)}"
+        return StoredImage(
+            public_id=public_id,
+            url=f"https://res.cloudinary.com/test-cloud/image/upload/v1/{public_id}.jpg",
+            width=width,
+            height=height,
+        )
+
+
+class FakeEmailSender:
+    """Records every message. `fail_for` makes sends to those addresses raise."""
+
+    def __init__(self) -> None:
+        self.sent: list[EmailMessage] = []
+        self.fail_for: set[str] = set()
+
+    async def send(self, message: EmailMessage) -> None:
+        if message.to in self.fail_for:
+            raise EmailDeliveryError("provider down (test)")
+        self.sent.append(message)
+
+
+def make_jpeg(
+    size: tuple[int, int] = (64, 48), *, gps: bool = False, mode: str = "RGB"
+) -> bytes:
+    """A small JPEG; with `gps=True` it carries a GPS EXIF block."""
+    image = Image.new(mode, size, (200, 30, 30) if mode == "RGB" else 0)
+    out = io.BytesIO()
+    if gps:
+        exif = Image.Exif()
+        location = exif.get_ifd(0x8825)  # GPS IFD
+        location[1] = "N"
+        location[2] = (13.0, 2.0, 0.0)
+        location[3] = "E"
+        location[4] = (80.0, 13.0, 0.0)
+        image.save(out, format="JPEG", exif=exif.tobytes())
+    else:
+        image.save(out, format="JPEG")
+    return out.getvalue()
+
+
+async def run_relay(
+    db: Any, settings: Settings, *, email_sender: Any | None = None
+) -> int:
+    """Deliver every due outbox event once (in-process, like the API relay).
+    Emails go to a recording fake unless the test passes its own sender."""
+    registry = build_default_registry(
+        db, settings=settings, email_sender=email_sender or FakeEmailSender()
+    )
+    relay = OutboxRelay(db, registry, settings)
     return await relay.run_once()

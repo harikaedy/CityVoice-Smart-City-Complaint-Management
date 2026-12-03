@@ -144,7 +144,8 @@
     "reopened": "Reopened",
     "notFound": "We couldn't find {{ticketId}}",
     "notFoundBody": "It may have been removed, or the link is wrong.",
-    "loadFailed": "Couldn't load this complaint"
+    "loadFailed": "Couldn't load this complaint",
+    "photoAlt": "Photo from complaint {{ticketId}}"
   },
   "toast": {
     "marked": "{{ticketId}} marked {{status}}"

@@ -3,8 +3,9 @@
 import json
 from functools import lru_cache
 from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Shared HS256 key length floor for production (48 random url-safe bytes ≈ 64 chars).
@@ -118,6 +119,25 @@ class Settings(BaseSettings):
     # `GET /stats/public` is cached in memory for this long.
     public_stats_cache_seconds: float = Field(default=60.0, ge=0)
 
+    # Complaint photos (Cloudinary). Uploads are signed server-side; the API
+    # secret never reaches the browser. Missing credentials -> 503 MEDIA_NOT_CONFIGURED.
+    cloudinary_cloud_name: str | None = None
+    cloudinary_api_key: str | None = None
+    cloudinary_api_secret: SecretStr | None = None
+    cloudinary_folder: str = "cityvoice"
+    # Checked against the request body before it is read in full (5 MB).
+    upload_max_bytes: int = Field(default=5 * 1024 * 1024, ge=1024, le=20 * 1024 * 1024)
+    rate_limit_upload_per_day: int = Field(default=30, ge=1)
+
+    # Status-change email. `log` only logs (subject + masked recipient); `resend`
+    # sends through the Resend HTTP API and needs RESEND_API_KEY.
+    email_provider: Literal["log", "resend"] = "log"
+    resend_api_key: SecretStr | None = None
+    email_from: str = "CityVoice <onboarding@resend.dev>"
+    email_timeout_seconds: float = Field(default=10.0, gt=0)
+    # Base of every link in an email (`{APP_PUBLIC_URL}/mine/{ticket}`). http(s) only.
+    app_public_url: str = "http://localhost:5173"
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: Any) -> Any:
@@ -133,7 +153,15 @@ class Settings(BaseSettings):
     def _normalize_admin_emails(cls, value: list[str]) -> list[str]:
         return sorted({email.strip().lower() for email in value if email.strip()})
 
-    @field_validator("google_client_id", "session_secret", mode="before")
+    @field_validator(
+        "google_client_id",
+        "session_secret",
+        "cloudinary_cloud_name",
+        "cloudinary_api_key",
+        "cloudinary_api_secret",
+        "resend_api_key",
+        mode="before",
+    )
     @classmethod
     def _blank_is_none(cls, value: Any) -> Any:
         if isinstance(value, str) and not value.strip():
@@ -144,6 +172,23 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_environment(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("app_public_url")
+    @classmethod
+    def _http_public_url(cls, value: str) -> str:
+        """Email links are built from this, so only http(s) URLs are allowed."""
+        cleaned = value.strip()
+        parsed = urlparse(cleaned)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("APP_PUBLIC_URL must be an absolute http:// or https:// URL")
+        return cleaned.rstrip("/")
+
+    @model_validator(mode="after")
+    def _email_guards(self) -> "Settings":
+        """Refuse to start with a sender that cannot send (no API key)."""
+        if self.email_provider == "resend" and self.resend_api_key is None:
+            raise ValueError("EMAIL_PROVIDER=resend requires RESEND_API_KEY")
+        return self
 
     @model_validator(mode="after")
     def _production_guards(self) -> "Settings":

@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Response, status
 
 from app.api.deps import (
+    AdminUserDep,
     ComplaintServiceDep,
     CurrentUserDep,
     IdempotencyKeyDep,
@@ -101,12 +102,13 @@ async def get_complaint(
             "description": "INVALID_STATUS_TRANSITION or VERSION_CONFLICT",
         },
     },
-    dependencies=[Depends(require_admin)],
     summary="Change a complaint's status (admin)",
 )
 async def update_complaint_status(
     ticket_id: TicketId,
     payload: StatusUpdate,
     service: ComplaintServiceDep,
+    admin: AdminUserDep,
 ) -> ComplaintRead:
-    return await service.change_status(ticket_id, payload)
+    # The admin is passed on so the status email can name who made the change.
+    return await service.change_status(ticket_id, payload, actor=admin)
