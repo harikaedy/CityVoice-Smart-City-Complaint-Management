@@ -1,4 +1,4 @@
-import { UrgencyBadge } from './Badges.jsx'
+import { TriageTag, UrgencyBadge } from './Badges.jsx'
 import { formatDateParts } from './format.js'
 import { StatusSelect } from './StatusSelect.jsx'
 import './admin.css'
@@ -114,7 +114,12 @@ export function ComplaintTable({
           <td className="adm-table__summary">
             <span title={c.description || undefined}>{c.aiSummary || c.description || '—'}</span>
           </td>
-          <td>{c.category || '—'}</td>
+          <td>
+            <div className="adm-table__category">
+              <span>{c.category || '—'}</span>
+              <TriageTag triage={c.triage} />
+            </div>
+          </td>
           <td className="adm-table__muted">{c.department || '—'}</td>
           <td>
             <UrgencyBadge urgency={c.urgency} />

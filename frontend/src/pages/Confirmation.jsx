@@ -78,7 +78,11 @@ export default function Confirmation() {
           Complaint registered
         </h1>
         <p className="confirm-hero__lead">
-          Thank you. Your complaint has been triaged by AI and sent to the responsible department.
+          {complaint.triage?.pending
+            ? 'Thank you. Your complaint has been saved. It will be categorized and routed automatically shortly.'
+            : complaint.triage?.source === 'fallback'
+              ? 'Thank you. Your complaint has been saved and sent for handling.'
+              : 'Thank you. Your complaint has been triaged by AI and sent to the responsible department.'}
         </p>
 
         <div className="ticket">

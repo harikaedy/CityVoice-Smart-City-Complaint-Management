@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { createComplaint } from '../api/client.js'
 import { Field, describedBy } from '../components/Field.jsx'
 import { Spinner } from '../components/Spinner.jsx'
-import { AlertIcon, MapPinIcon, SparkleIcon } from '../components/Icons.jsx'
+import { AlertIcon, CheckCircleIcon, MapPinIcon, SparkleIcon } from '../components/Icons.jsx'
+import { useSubmitDraft } from '../components/useSubmitDraft.js'
 import './Submit.css'
 
 const DESC_MIN = 10
@@ -36,6 +37,28 @@ const EXAMPLES = [
 ]
 
 const EMPTY = { description: '', location: '', photoUrl: '' }
+
+// The server's triage budget is ~8 s; past this we stop waiting and let the user
+// retry. The retry reuses the same idempotency key, so a request that did land
+// is replayed instead of duplicated (F8).
+const SUBMIT_TIMEOUT_MS = 25000
+
+// Full-page navigation on purpose: after a 401 the in-memory auth state still
+// says "signed in", so an SPA link to /login would bounce straight back here.
+// A reload re-checks the session; the draft survives in sessionStorage.
+const LOGIN_AGAIN_HREF = '/login?next=%2Fsubmit'
+
+function withTimeout(promise, ms) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error('Request timed out')
+      err.code = 'TIMEOUT'
+      reject(err)
+    }, ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
 
 function validate(values) {
   const errors = {}
@@ -70,16 +93,29 @@ function validate(values) {
 }
 
 function friendlyError(err) {
+  if (err?.code === 'TIMEOUT') {
+    return {
+      title: 'This is taking longer than expected',
+      text: 'Your draft is saved. Press "Submit complaint" again to retry. If the first attempt went through, you will not get a duplicate.',
+    }
+  }
   if (!err || typeof err.status !== 'number') {
     return {
       title: 'We could not reach CityVoice',
-      text: 'Please check your internet connection and try again. Your complaint has not been submitted yet.',
+      text: 'Please check your internet connection and try again. Your draft is saved, and retrying will not create a duplicate complaint.',
     }
   }
   if (err.status === 401) {
     return {
-      title: 'Your sign-in has expired',
-      text: 'Copy your description somewhere safe, then use "Sign in" at the top right and submit again. Your complaint has not been submitted yet.',
+      title: 'Your sign-in has expired.',
+      text: 'Your draft is saved. Sign in again and it will be restored.',
+      action: 'login',
+    }
+  }
+  if (err.status === 409 && err.code === 'IDEMPOTENCY_KEY_REUSED') {
+    return {
+      title: 'Please submit again',
+      text: 'Your complaint changed since the last attempt, so it needs to be sent fresh. Press "Submit complaint" again.',
     }
   }
   if (err.status === 422 || err.status === 400) {
@@ -91,7 +127,7 @@ function friendlyError(err) {
   if (err.status >= 500) {
     return {
       title: 'Something went wrong on our side',
-      text: 'Your complaint was not submitted. Please try again in a moment.',
+      text: 'Please try again in a moment. Your draft is saved, and retrying will not create a duplicate complaint.',
     }
   }
   return {
@@ -102,7 +138,9 @@ function friendlyError(err) {
 
 export default function Submit() {
   const navigate = useNavigate()
-  const [values, setValues] = useState(EMPTY)
+  const { initialValues, restored, save: saveDraft, keyFor, discardKey, clear: clearDraft } = useSubmitDraft()
+  const [values, setValues] = useState(initialValues)
+  const [showRestored, setShowRestored] = useState(restored)
   const [touched, setTouched] = useState({})
   const [attempted, setAttempted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -115,6 +153,8 @@ export default function Submit() {
     photoUrl: useRef(null),
   }
   const errorBannerRef = useRef(null)
+  // Bumped per attempt and on unmount, so a late (timed-out) response is ignored.
+  const attemptRef = useRef(0)
 
   const errors = validate(values)
   const visibleError = (name) => (attempted || touched[name] ? errors[name] : undefined)
@@ -133,6 +173,18 @@ export default function Submit() {
     if (apiError) errorBannerRef.current?.focus()
   }, [apiError])
 
+  // F15: debounced auto-save of the form to sessionStorage.
+  useEffect(() => {
+    saveDraft(values)
+  }, [values, saveDraft])
+
+  useEffect(
+    () => () => {
+      attemptRef.current += 1
+    },
+    [],
+  )
+
   function handleChange(e) {
     const { name, value } = e.target
     setValues((v) => ({ ...v, [name]: value }))
@@ -142,6 +194,16 @@ export default function Submit() {
   function handleBlur(e) {
     const { name } = e.target
     setTouched((t) => ({ ...t, [name]: true }))
+  }
+
+  function handleClearDraft() {
+    clearDraft()
+    setValues(EMPTY)
+    setTouched({})
+    setAttempted(false)
+    setApiError(null)
+    setShowRestored(false)
+    refs.description.current?.focus()
   }
 
   function applyExample(example) {
@@ -171,12 +233,22 @@ export default function Submit() {
     const photoUrl = values.photoUrl.trim()
     if (photoUrl) body.photoUrl = photoUrl
 
+    // Same body as an unanswered earlier attempt -> same key; anything else -> new key.
+    const idempotencyKey = keyFor(body)
+    const attempt = ++attemptRef.current
+
     setTriageStep(0)
     setSubmitting(true)
     try {
-      const complaint = await createComplaint(body)
+      // A replayed response (same key) is the original complaint: same path as a fresh one.
+      const complaint = await withTimeout(createComplaint(body, { idempotencyKey }), SUBMIT_TIMEOUT_MS)
+      if (attempt !== attemptRef.current) return
+      clearDraft()
       navigate('/confirmation', { state: { complaint } })
     } catch (err) {
+      if (attempt !== attemptRef.current) return
+      // The key was already used for a different body: start over with a new one.
+      if (err?.status === 409 && err?.code === 'IDEMPOTENCY_KEY_REUSED') discardKey()
       setApiError(friendlyError(err))
       setSubmitting(false)
     }
@@ -207,12 +279,42 @@ export default function Submit() {
       </div>
 
       <form className="cv-card submit-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
+        {showRestored && (
+          <div className="cv-banner cv-banner--info draft-note" role="status">
+            <CheckCircleIcon className="cv-banner__icon" size={20} />
+            <span className="draft-note__text">Restored your unsent draft</span>
+            <div className="draft-note__actions">
+              <button
+                type="button"
+                className="cv-btn cv-btn--secondary draft-note__btn"
+                onClick={handleClearDraft}
+                disabled={submitting}
+              >
+                Clear draft
+              </button>
+              <button
+                type="button"
+                className="draft-note__dismiss"
+                aria-label="Dismiss restored draft message"
+                onClick={() => setShowRestored(false)}
+              >
+                <span aria-hidden="true">&times;</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {apiError && (
           <div className="cv-banner cv-banner--error" role="alert" tabIndex={-1} ref={errorBannerRef}>
             <AlertIcon className="cv-banner__icon" size={20} />
-            <div>
+            <div className="submit-error">
               <strong>{apiError.title}</strong>
               <span>{apiError.text}</span>
+              {apiError.action === 'login' && (
+                <a href={LOGIN_AGAIN_HREF} className="cv-btn cv-btn--primary submit-error__action">
+                  Sign in again
+                </a>
+              )}
             </div>
           </div>
         )}

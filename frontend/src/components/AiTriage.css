@@ -61,6 +61,19 @@
   white-space: nowrap;
 }
 
+/* Pending re-triage: the values below are provisional, so the top strip goes amber. */
+.cv-ai--pending::before {
+  background: linear-gradient(90deg, var(--cv-high), var(--cv-primary));
+}
+
+.cv-ai__note {
+  margin-bottom: var(--cv-space-4);
+}
+
+.cv-ai--pending .cv-ai__item dd {
+  color: var(--cv-text-muted);
+}
+
 .cv-ai__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

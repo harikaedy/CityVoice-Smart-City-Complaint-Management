@@ -33,7 +33,12 @@ async function request(path, options = {}) {
 /**
  * Complaint shape:
  * { ticketId, description, location, photoUrl, category, department, urgency,
- *   aiSummary, status, statusHistory: [{status, at}], createdAt, updatedAt }
+ *   aiSummary, status, statusHistory: [{status, at}], createdAt, updatedAt,
+ *   triage: { source: 'ai' | 'fallback', pending: boolean, attempts: number, updatedAt } }
+ *
+ * triage.pending === true  -> AI was unavailable; the complaint is saved with a
+ *                             fallback category and will be re-triaged automatically.
+ * triage.source === 'fallback' && !pending -> AI gave up; category is the fallback.
  *
  * User shape:
  * { id, email, name, picture, role: 'citizen' | 'admin' }
@@ -61,9 +66,24 @@ export const logout = () => request('/auth/logout', { method: 'POST' })
 
 // ---------- Complaints (citizen) ----------
 
-/** Requires sign-in. @param {{description: string, location: string, photoUrl?: string}} body */
-export const createComplaint = (body) =>
-  request('/complaints', { method: 'POST', body: JSON.stringify(body) })
+/**
+ * Requires sign-in.
+ * Pass the SAME idempotencyKey when retrying the same submission (e.g. after a
+ * network error): the server then returns the original complaint instead of
+ * creating a duplicate. Reusing a key with a different body -> 409
+ * IDEMPOTENCY_KEY_REUSED.
+ * @param {{description: string, location: string, photoUrl?: string}} body
+ * @param {{idempotencyKey?: string}} [opts]
+ */
+export const createComplaint = (body, { idempotencyKey } = {}) =>
+  request('/complaints', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    },
+  })
 
 /** Owner or admin only; anyone else gets 404. @param {string} ticketId */
 export const getComplaint = (ticketId) =>

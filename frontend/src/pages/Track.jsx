@@ -13,6 +13,9 @@ import { ListIcon } from '../components/auth/AuthIcons.jsx'
 import { useAuth } from '../components/auth/useAuth.js'
 import './Track.css'
 
+// While AI triage is pending, quietly refetch this often so the real category appears (F1).
+const TRIAGE_POLL_MS = 15000
+
 /** Ticket IDs look like "CV-4821": trim, drop inner spaces, upper-case. */
 function normalizeTicketId(value) {
   return value.replace(/\s+/g, '').toUpperCase()
@@ -77,6 +80,35 @@ export default function Track() {
   useEffect(() => {
     if (idParam) load(idParam)
   }, [idParam, load])
+
+  // Quiet background refresh while triage is pending: no loading state, errors are
+  // ignored (the next tick tries again). It stops as soon as the complaint is no
+  // longer pending, the user looks up another ID, or the page unmounts. Each tick
+  // takes a request number, so a response that lost the race to a newer request
+  // (or to a user-triggered lookup) is dropped.
+  const pollTicketId =
+    result.status === 'success' && result.complaint?.triage?.pending ? result.ticketId : null
+
+  useEffect(() => {
+    if (!pollTicketId) return undefined
+    let cancelled = false
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      const requestId = ++requestRef.current
+      getComplaint(pollTicketId)
+        .then((complaint) => {
+          if (cancelled || requestId !== requestRef.current) return
+          setResult({ status: 'success', ticketId: pollTicketId, complaint })
+        })
+        .catch(() => {
+          // Quiet refresh: keep showing what we have.
+        })
+    }, TRIAGE_POLL_MS)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [pollTicketId])
 
   function handleSubmit(e) {
     e.preventDefault()
@@ -227,7 +259,12 @@ function ComplaintResult({ complaint }) {
         <StatusTimeline complaint={complaint} />
       </section>
 
-      <AiTriage complaint={complaint} title="AI triage" headingLevel={3} compact />
+      <div className="result__triage">
+        <AiTriage complaint={complaint} title="AI triage" headingLevel={3} compact />
+        {complaint.triage?.pending && (
+          <p className="result__refresh-hint">This page checks for the final category automatically.</p>
+        )}
+      </div>
 
       <section className="result__section" aria-labelledby="details-title">
         <h3 id="details-title" className="result__section-title">

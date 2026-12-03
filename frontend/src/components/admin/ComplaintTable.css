@@ -115,6 +115,15 @@
   cursor: help;
 }
 
+/* Category + optional triage tag; the flex box lives inside the cell so the
+   <td> keeps its table layout. */
+.adm-table__category {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cv-space-1);
+}
+
 .adm-table__location {
   max-width: 200px;
   overflow: hidden;

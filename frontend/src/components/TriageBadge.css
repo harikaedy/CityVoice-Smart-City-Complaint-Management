@@ -1,0 +1,60 @@
+/* Pending AI triage: amber, like other "waiting" states (In Progress / High). */
+.cv-badge--triage-pending {
+  color: var(--cv-high);
+  background: var(--cv-high-bg);
+  border-color: color-mix(in srgb, var(--cv-high) 30%, transparent);
+}
+
+.cv-badge--sm {
+  padding: 2px var(--cv-space-2);
+  font-size: 0.78rem;
+  gap: var(--cv-space-1);
+}
+
+.cv-badge--sm .cv-badge__dot {
+  width: 6px;
+  height: 6px;
+}
+
+.cv-triage-badge {
+  white-space: normal;
+}
+
+.cv-triage-badge__pulse {
+  animation: cv-triage-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes cv-triage-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Pill + visible explanation sentence. */
+.cv-triage-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cv-space-2) var(--cv-space-3);
+  padding: var(--cv-space-3) var(--cv-space-4);
+  border-radius: var(--cv-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--cv-high) 30%, transparent);
+  background: color-mix(in srgb, var(--cv-high-bg) 60%, var(--cv-surface));
+}
+
+.cv-triage-note__text {
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--cv-text);
+  font-size: 0.95rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-triage-badge__pulse {
+    animation: none;
+  }
+}

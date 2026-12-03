@@ -19,28 +19,32 @@ HTTP ─▶ api/v1/*          routes: HTTP <-> schemas, no logic
         core/*            settings, Mongo lifecycle + indexes, errors, logging, clock,
                           security (session JWT + cookie)
 
-outbox/relay.py ─▶ outbox/handlers.py (AuditLogHandler, NotificationHandler)
+outbox/relay.py ─▶ outbox/handlers.py (AuditLogHandler, NotificationHandler, RetriageHandler)
    runs in the API process or as `python -m app.outbox.worker`
 ```
 
 Errors: `AppError` subclasses map to `{detail, code}`. Examples are `NOT_FOUND`
 (404), `NOT_AUTHENTICATED` / `INVALID_GOOGLE_TOKEN` (401), `FORBIDDEN` (403),
-`AUTH_NOT_CONFIGURED` (503), `INVALID_STATUS_TRANSITION` / `VERSION_CONFLICT` (409),
-`DATABASE_UNAVAILABLE` (503) and `INTERNAL_ERROR` (500). A 422 keeps FastAPI's
-default body.
+`AUTH_NOT_CONFIGURED` (503), `INVALID_STATUS_TRANSITION` / `VERSION_CONFLICT` /
+`IDEMPOTENCY_KEY_REUSED` (409), `INVALID_IDEMPOTENCY_KEY` (422),
+`DATABASE_UNAVAILABLE` (503) and `INTERNAL_ERROR` (500). Body validation errors
+(422) keep FastAPI's default body.
 
 ## Request flows
 
 **Create** (`POST /api/v1/complaints`):
-1. `ComplaintCreate` validates the body.
+1. `ComplaintCreate` validates the body; an optional `Idempotency-Key` header
+   is validated and, if it was seen before, answered from the original
+   (see [Idempotent submission](#idempotent-submission)).
 2. `triage()` calls Mistral **outside** the transaction (8 s timeout). On any
-   failure it falls back to General/Low.
+   failure it falls back to General/Low with `source: "fallback"`.
 3. `counters.next_sequence()` runs an atomic `$inc` **outside** the
    transaction, so this hot document never causes write conflicts. The
    resulting ticket is `CV-{n:04d}`, starting at CV-1016 (above the seed
    range). Gaps are acceptable.
-4. `uow.run()` inserts the complaint and the `complaint.created` outbox
-   event in **one transaction**.
+4. `uow.run()` writes, in **one transaction**: the idempotency record (when a
+   key was sent), the complaint, the `complaint.created` event and, for a
+   fallback triage, a `complaint.triage_requested` event.
 5. The service returns `ComplaintRead` with status 201.
 
 **Status change** (`PATCH /api/v1/complaints/{ticketId}`):
@@ -53,6 +57,84 @@ default body.
    status/updatedAt, `$inc` version and `$push` statusHistory. The
    `complaint.status_changed` event is added in the same transaction. If the
    update matches nothing, a concurrent writer won and the API returns 409.
+
+## Deferred re-triage
+
+Spec: `docs/fault-tolerance.md` F1. A Mistral outage must not lose the AI
+classification for good.
+
+Every complaint carries `triage = {source: "ai"|"fallback", pending, attempts,
+updatedAt}` (returned in the Complaint as `triage`). Documents written before
+this existed, and seed data, read as `{source: "ai", pending: false,
+attempts: 0, updatedAt: createdAt}`.
+
+```
+create: triage() ─ fallback ─▶ complaint{triage:{fallback, pending:true, attempts:0}}
+                               + outbox complaint.triage_requested {ticketId}
+                                 (maxAttempts = RETRIAGE_MAX_ATTEMPTS, same txn)
+relay ─▶ RetriageHandler
+   complaint missing or not pending ─▶ return (idempotent)
+   triage(description)
+     ai        ─▶ set category/department/urgency/aiSummary,
+                  triage {ai, pending:false, attempts+1, updatedAt}  ─▶ processed
+     fallback  ─▶ triage.attempts+1, raise TriageStillUnavailableError
+                  ─▶ relay backoff 2, 4, 8 … 300 s, then redeliver
+     fallback on the final attempt ─▶ pending:false, keep fallback, warn ─▶ processed
+```
+
+- All handler writes are compare-and-set on `triage.pending: true`
+  (`ComplaintRepository.apply_ai_triage` / `record_triage_attempt`), so a
+  redelivery or a second worker can't apply twice. They never touch `status`,
+  `statusHistory`, `version` or `updatedAt`, so an officer's concurrent status
+  change is never in conflict with a re-triage.
+- The payload is only `{ticketId}`; the handler reads the description from the
+  complaint. Logs carry ticket IDs only, never complaint text or emails.
+- `RETRIAGE_MAX_ATTEMPTS=20` with the relay backoff covers roughly an hour of
+  outage. After that the fallback stays and `pending` is cleared, so the UI
+  never shows "AI triage pending" forever. (If the final delivery's worker
+  crashes, the relay dead-letters the event without calling the handler, and
+  the complaint stays pending until the event is replayed.)
+- `complaint.triage_requested` is audited like every event, but it does not
+  trigger the notification handler.
+
+## Idempotent submission
+
+Spec: `docs/fault-tolerance.md` F8. A citizen retrying `POST /complaints`
+after a network timeout must not create a second complaint.
+
+- Header `Idempotency-Key`: optional, 8–128 chars of `[A-Za-z0-9_-]` (a UUID
+  fits). Anything else returns 422 `INVALID_IDEMPOTENCY_KEY` (an `AppError`, so
+  it carries a `code`). Without the header, behaviour is unchanged (201).
+- Collection `idempotency_keys`: `{ownerId, key, requestHash, ticketId,
+  createdAt}`. There is a unique index on `(ownerId, key)` (keys are per user,
+  so two users can use the same key independently) and a TTL on `createdAt` of
+  `IDEMPOTENCY_TTL_HOURS` (default 24). If the TTL setting changes, startup
+  updates the index with `collMod`.
+- `requestHash` is the sha256 of the canonical JSON (sorted camelCase keys,
+  no whitespace) of the **validated** body, so a formatting-only difference
+  such as surrounding whitespace counts as the same request.
+
+```
+lookup (ownerId, key)                       ← before triage: no model call, no ticket number
+  found, same hash  ─▶ original complaint, 200 + `Idempotent-Replayed: true`
+  found, other hash ─▶ 409 IDEMPOTENCY_KEY_REUSED
+  not found ─▶ triage, ticket number, uow.run:
+                 insert idempotency record FIRST ─▶ complaint ─▶ outbox event(s)
+               DuplicateKey on the record (concurrent retry won)
+                 ─▶ re-read: same hash ─▶ replay (200) · other hash ─▶ 409
+```
+
+- With transactions, the record and the complaint commit together. Without
+  them (degraded mode), the record still comes first, so a racing duplicate
+  fails on the unique index **before** any complaint is written. If the
+  complaint insert then fails, the record is deleted again so the retry can
+  succeed. In the rare case that a record exists with no complaint yet (the
+  first request is still in flight), the replay answers 503
+  `SERVICE_UNAVAILABLE` ("retry shortly").
+- A replay returns the complaint's **current** state, which may have been
+  re-triaged since. The losing request of a race may burn a ticket number;
+  gaps are fine.
+- CORS exposes `Idempotent-Replayed` for cross-origin clients.
 
 ## Authentication & authorization
 
@@ -179,6 +261,7 @@ relay: claim (lease) ─▶ handlers ─▶ processed      (TTL purge after 7 da
   - `audit_log`: unique `eventId`; `(aggregateId, occurredAt)`.
   - `complaints` (auth): `(ownerId, createdAt desc)` for "my complaints".
   - `users`: unique `googleSub`; unique `email`.
+  - `idempotency_keys`: unique `(ownerId, key)`; TTL on `createdAt` (`IDEMPOTENCY_TTL_HOURS`).
 - **Hot spots avoided.** The ticket counter is one atomic op outside
   transactions. Stats use a single `$facet` aggregation. Transactions stay
   short: no network calls run inside them.
@@ -201,9 +284,9 @@ detection) is retried on the next readiness probe.
 
 ## Future extensions
 
-- **Async triage.** Create with `status: New` and fallback triage, emit
-  `complaint.created`, and have a `TriageHandler` call Mistral and update the
-  category. This removes the 1–2 s model latency from the request path.
+- **Fully async triage.** Deferred re-triage already exists for fallbacks.
+  Skipping the request-path call entirely (always fallback, then re-triage)
+  would remove the 1–2 s model latency from submission.
 - **Notifications.** Replace the `NotificationHandler` body with SMS,
   WhatsApp or email adapters (Twilio, Gupshup, SES). Retry and dead-lettering
   come free from the relay.

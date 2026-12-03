@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     outbox_batch_size: int = Field(default=20, ge=1, le=500)
     outbox_lease_seconds: int = Field(default=30, ge=1)
     outbox_max_attempts: int = Field(default=8, ge=1)
+    # Deferred re-triage (`complaint.triage_requested`): relay deliveries before
+    # giving up and keeping the fallback triage. With the relay's backoff
+    # (2, 4, ... 300 s) 20 attempts span roughly an hour.
+    retriage_max_attempts: int = Field(default=20, ge=1)
+
+    # Idempotent complaint submission (`Idempotency-Key` header)
+    idempotency_ttl_hours: int = Field(default=24, ge=1, le=24 * 30)
 
     # Authentication (Google sign-in + httpOnly session cookie)
     google_client_id: str | None = None

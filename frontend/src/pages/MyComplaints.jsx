@@ -5,6 +5,7 @@ import { PAGE_SIZE } from '../api/constants.js'
 import { DateTime } from '../components/DateTime.jsx'
 import { Spinner } from '../components/Spinner.jsx'
 import { StatusBadge } from '../components/StatusBadge.jsx'
+import { TriageBadge } from '../components/TriageBadge.jsx'
 import { UrgencyBadge } from '../components/UrgencyBadge.jsx'
 import { AlertIcon, CalendarIcon, PencilIcon, TagIcon } from '../components/Icons.jsx'
 import { InboxIcon } from '../components/auth/AuthIcons.jsx'
@@ -148,12 +149,13 @@ function ComplaintItem({ complaint }) {
       </div>
       <p className="mc-item__summary">{summary}</p>
       <ul className="mc-item__meta">
-        <li>
+        <li className="mc-item__category">
           <TagIcon size={16} />
           <span>
             <span className="sr-only">Category: </span>
             {complaint.category || 'Uncategorised'}
           </span>
+          <TriageBadge triage={complaint.triage} size="sm" />
         </li>
         <li>
           <UrgencyBadge urgency={complaint.urgency} />
