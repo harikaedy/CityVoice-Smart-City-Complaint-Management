@@ -1,7 +1,7 @@
 import { Suspense, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { FilePlus2, Home, Inbox, User } from 'lucide-react'
+import { FilePlus2, Home, Inbox, LayoutList, User } from 'lucide-react'
 import { LanguageToggle } from '@/app/controls/LanguageToggle.jsx'
 import { ThemeToggle } from '@/app/controls/ThemeToggle.jsx'
 import { ErrorBoundary } from '@/components/ErrorBoundary.jsx'
@@ -27,12 +27,14 @@ const SignInDialog = lazyWithRetry(() =>
 const TABS = [
   { to: '/', label: 'nav.home', icon: Home, end: true },
   { to: '/report', label: 'nav.report', icon: FilePlus2, primary: true },
+  { to: '/complaints', label: 'nav.complaints', icon: LayoutList },
   { to: '/mine', label: 'nav.mine', icon: Inbox },
   { to: '/me', label: 'nav.me', icon: User },
 ]
 
 const DESKTOP_NAV = [
   { to: '/', label: 'nav.home', end: true },
+  { to: '/complaints', label: 'nav.complaints' },
   { to: '/mine', label: 'nav.mine' },
 ]
 
@@ -158,7 +160,7 @@ export function CitizenShell() {
         hidden={keyboardOpen}
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 pb-safe backdrop-blur-md lg:hidden"
       >
-        <ul className="mx-auto grid max-w-md grid-cols-4">
+        <ul className="mx-auto grid max-w-md grid-cols-5">
           {TABS.map(({ to, label, icon: Icon, end, primary }) => (
             <li key={to}>
               <NavLink

@@ -1,7 +1,7 @@
 """Persistence for the `complaints` collection."""
 
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorCollection, AsyncIOMotorDatabase
@@ -9,9 +9,40 @@ from pymongo import ASCENDING, DESCENDING, ReturnDocument
 
 from app.core.database import COMPLAINTS
 from app.domain.enums import ComplaintSort, ComplaintStatus, Urgency
+from app.domain.public_listing import bounding_box
 from app.repositories.base import Document, MongoSession, without_id
 from app.schemas.complaint import ComplaintDocument, ComplaintFilters
+from app.schemas.public_complaint import PublicComplaintFilters, PublicSort
 from app.schemas.stats import ComplaintCounts, PublicCounts
+
+# Public list: the only fields it may read. Never description, photo, owner or the point.
+_PUBLIC_PROJECTION: Document = {
+    "_id": 0,
+    "ticketId": 1,
+    "category": 1,
+    "department": 1,
+    "urgency": 1,
+    "status": 1,
+    "areaName": 1,
+    "createdAt": 1,
+    "coordinates": 1,
+}
+_PUBLIC_RANK_FIELD = "_publicRank"
+_IST = timezone(timedelta(hours=5, minutes=30))
+_STATUS_RANK_EXPR: Document = {
+    "$switch": {
+        "branches": [
+            {"case": {"$eq": ["$status", str(ComplaintStatus.NEW)]}, "then": 0},
+            {"case": {"$eq": ["$status", str(ComplaintStatus.IN_PROGRESS)]}, "then": 1},
+        ],
+        "default": 2,
+    }
+}
+
+
+def _ist_midnight(day: date) -> datetime:
+    """Start of a calendar day in India Standard Time, as a UTC instant for Mongo."""
+    return datetime(day.year, day.month, day.day, tzinfo=_IST).astimezone(timezone.utc)
 
 _NEWEST_FIRST = [("createdAt", DESCENDING)]
 _OLDEST_FIRST = [("createdAt", ASCENDING)]
@@ -258,6 +289,90 @@ class ComplaintRepository:
             {"ticketId": ticket_id, "triage.pending": True}, update, session=session
         )
         return result.matched_count == 1
+
+    # ---- public list (no sign-in) -------------------------------------------
+
+    @staticmethod
+    def _public_query(filters: PublicComplaintFilters) -> Document:
+        query: Document = {}
+        if filters.status is not None:
+            query["status"] = str(filters.status)
+        if filters.urgency is not None:
+            query["urgency"] = str(filters.urgency)
+        if filters.category is not None:
+            query["category"] = filters.category
+        if filters.department is not None:
+            query["department"] = filters.department
+        if filters.area:
+            # Literal, case-insensitive match on the area name or the typed location.
+            pattern = re.escape(filters.area)
+            query["$or"] = [
+                {"areaName": {"$regex": pattern, "$options": "i"}},
+                {"location": {"$regex": pattern, "$options": "i"}},
+            ]
+        created: Document = {}
+        if filters.from_ is not None:
+            created["$gte"] = _ist_midnight(filters.from_)
+        if filters.to is not None:
+            created["$lt"] = _ist_midnight(filters.to + timedelta(days=1))
+        if created:
+            query["createdAt"] = created
+        if filters.is_near and filters.lat is not None and filters.lng is not None:
+            # Bounding box prefilter; the exact circle check happens in the service.
+            min_lat, max_lat, min_lng, max_lng = bounding_box(
+                filters.lat, filters.lng, filters.radius_km
+            )
+            query["coordinates.lat"] = {"$gte": min_lat, "$lte": max_lat}
+            query["coordinates.lng"] = {"$gte": min_lng, "$lte": max_lng}
+        return query
+
+    async def search_public(
+        self, filters: PublicComplaintFilters, session: MongoSession = None
+    ) -> list[Document]:
+        """One page of the public list (not near-me mode), projected to safe fields.
+
+        Newest and oldest are plain sorted finds. Urgency and status need a
+        computed rank, so they aggregate.
+        """
+        query = self._public_query(filters)
+        if filters.sort in (PublicSort.URGENCY, PublicSort.STATUS):
+            rank = (
+                _URGENCY_RANK if filters.sort == PublicSort.URGENCY else _STATUS_RANK_EXPR
+            )
+            pipeline: list[Document] = [
+                {"$match": query},
+                {"$addFields": {_PUBLIC_RANK_FIELD: rank}},
+                {"$sort": {_PUBLIC_RANK_FIELD: 1, "createdAt": -1}},
+                {"$skip": filters.offset},
+                {"$limit": filters.limit},
+                {"$project": _PUBLIC_PROJECTION},
+            ]
+            return await self._collection.aggregate(pipeline, session=session).to_list(
+                length=filters.limit
+            )
+        order = _OLDEST_FIRST if filters.sort == PublicSort.OLDEST else _NEWEST_FIRST
+        cursor = (
+            self._collection.find(query, _PUBLIC_PROJECTION, session=session)
+            .sort(order)
+            .skip(filters.offset)
+            .limit(filters.limit)
+        )
+        return [doc async for doc in cursor]
+
+    async def count_public(
+        self, filters: PublicComplaintFilters, session: MongoSession = None
+    ) -> int:
+        return await self._collection.count_documents(
+            self._public_query(filters), session=session
+        )
+
+    async def near_candidates(
+        self, filters: PublicComplaintFilters, session: MongoSession = None
+    ) -> list[Document]:
+        """Every complaint in the near-me bounding box that matches the other
+        filters. The exact distance check, sort and paging happen in the service."""
+        cursor = self._collection.find(self._public_query(filters), _PUBLIC_PROJECTION, session=session)
+        return await cursor.to_list(length=None)
 
     async def aggregate_counts(self, session: MongoSession = None) -> ComplaintCounts:
         """Totals for the dashboard in a single round trip ($facet)."""

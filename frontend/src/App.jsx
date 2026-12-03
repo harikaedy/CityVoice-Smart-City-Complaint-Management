@@ -18,6 +18,7 @@ import { RequireAdmin } from '@/components/auth/RequireAdmin.jsx'
 const HomePage = lazyWithRetry(() => import('@/features/home/HomePage.jsx'))
 const ReportPage = lazyWithRetry(() => import('@/features/report/ReportPage.jsx'))
 const MinePage = lazyWithRetry(() => import('@/features/mine/MinePage.jsx'))
+const PublicComplaintsPage = lazyWithRetry(() => import('@/features/complaints/ComplaintsPage.jsx'))
 const ComplaintDetailPage = lazyWithRetry(() => import('@/features/complaint/ComplaintDetailPage.jsx'))
 const MePage = lazyWithRetry(() => import('@/features/me/MePage.jsx'))
 const SharePage = lazyWithRetry(() => import('@/features/share/SharePage.jsx'))
@@ -36,6 +37,7 @@ export default function App() {
       <Route element={<CitizenShell />}>
         <Route index element={<HomePage />} />
         <Route path="report" element={<ReportPage />} />
+        <Route path="complaints" element={<PublicComplaintsPage />} />
         <Route path="mine" element={<MinePage />} />
         <Route path="mine/:ticketId" element={<ComplaintDetailPage />} />
         <Route path="me" element={<MePage />} />
