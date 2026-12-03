@@ -46,7 +46,7 @@ work, and makes the commits.
 
 ```
 LANE: <name>
-FILES: <created/modified paths>
+FILES: <created/modified/deleted paths>
 VERIFIED: <command> → <actual result>
 CONTRACT CHANGES NEEDED: <none | what + why>
 OUT-OF-LANE ISSUES SEEN: <none | file + problem — not fixed>
@@ -58,44 +58,43 @@ NOT DONE / BLOCKED: <none | what>
 - One commit per lane per phase, with path-scoped `git add`.
 - Conventional Commits: `feature:`, `fix:`, `chore:`, `refactor:`, `docs:`.
 - **No co-author or AI attribution lines** (user instruction).
-- Tests are deferred for now (user instruction). Do not write or run tests
-  until the user asks for them.
+- Tests are deferred for now (user instruction). Do not write new tests until
+  the user asks. Existing tests may only get import-path fixes when modules move.
 
 ---
 
 ## CityVoice roster
 
 Spec: `docs/design.md` · Plan: `docs/superpowers/plans/2026-12-03-cityvoice.md`
-
-Already done (coordinator): scaffold, Mongo client (`backend/app/db.py`),
-config, CORS, Vite proxy, `backend/app/triage.py`.
+Backend architecture (written by the backend lane): `docs/backend-architecture.md`
 
 | Lane | Agent | Owns (exclusive) | Stops at |
 |------|-------|------------------|----------|
-| **backend** | backend-agent | `backend/app/models.py`, `backend/app/routes/**`, `backend/app/seed.py`, `backend/app/main.py` (router wiring only) | All 5 endpoints + seed script import cleanly; app boots. No tests. |
-| **citizen-ui** | citizen-agent | `frontend/src/App.jsx`, `frontend/src/main.jsx`, `frontend/src/index.css`, `frontend/src/App.css`, `frontend/src/pages/{Landing,Submit,Confirmation,Track}.jsx`, `frontend/src/components/{UrgencyBadge,StatusBadge,Field,Layout}.jsx` + their CSS | Routing + the 4 citizen pages build; the `/admin` route renders `AdminDashboard`. |
-| **admin-ui** | admin-agent | `frontend/src/pages/AdminDashboard.jsx`, `frontend/src/components/admin/**`, `frontend/src/pages/AdminDashboard.css` | Dashboard with KPI row, filters, table + inline status change, 2 charts; builds. |
+| **backend** | backend-agent | everything under `backend/` (except `.venv/`), plus `docs/backend-architecture.md`. May edit only the import lines of the existing `backend/tests/*.py`. | Layered API v1 + outbox (transactional write, relay, handlers, worker entrypoint) + seed. App imports cleanly; existing tests still pass. |
+| **citizen-ui** | citizen-agent | `frontend/src/App.jsx`, `frontend/src/main.jsx`, `frontend/src/index.css`, `frontend/src/App.css`, `frontend/src/pages/{Landing,Submit,Confirmation,Track}.jsx`, `frontend/src/components/*.jsx` + their CSS (NOT `components/admin/`) | Routing + 4 citizen pages build; `/admin` renders `AdminDashboard`. |
+| **admin-ui** | admin-agent | `frontend/src/pages/AdminDashboard.jsx`, `frontend/src/pages/AdminDashboard.css`, `frontend/src/components/admin/**` | KPI row, filters, paginated table + inline status change (transition-aware), 2 charts; builds. |
 
 **Contract files (coordinator-owned, read-only for workers):**
-- `frontend/src/api/client.js`: `createComplaint`, `getComplaint`,
-  `listComplaints`, `getStats`, `updateStatus`
-- `frontend/src/api/constants.js`: `STATUSES`, `URGENCIES`, `CATEGORIES`
-- `frontend/src/styles/tokens.css`: CSS variables (colors, radius, spacing)
-- `backend/app/triage.py`, `backend/app/db.py`, `backend/app/config.py`
+- `frontend/src/api/client.js`: `createComplaint`, `getComplaint`, `listComplaints`, `getStats`, `updateStatus`
+- `frontend/src/api/constants.js`: `STATUSES`, `STATUS_TRANSITIONS`, `URGENCIES`, `CATEGORIES`, `PAGE_SIZE`
+- `frontend/src/styles/tokens.css`: CSS variables
 
-**API contract (backend must match exactly, frontend relies on it):**
-- `POST /api/complaints` `{description, location, photoUrl?}` → Complaint
-- `GET /api/complaints?status=&urgency=&category=` → Complaint[] (newest first)
-- `GET /api/complaints/{ticketId}` → Complaint | 404
-- `PATCH /api/complaints/{ticketId}` `{status}` → Complaint | 404 | 422
-- `GET /api/stats` → `{total, byStatus:{New,"In Progress",Resolved}, byCategory:{...}, criticalOpen}`
-- Complaint = `{ticketId, description, location, photoUrl, category, department, urgency, aiSummary, status, createdAt}`
+**API contract v1 (backend must match exactly, frontend relies on it):**
+- `POST /api/v1/complaints` `{description, location, photoUrl?}` → `201` Complaint
+- `GET /api/v1/complaints?status=&urgency=&category=&limit=&offset=` → `{items: Complaint[], total, limit, offset}` (newest first; limit default 20, max 100)
+- `GET /api/v1/complaints/{ticketId}` → Complaint | `404`
+- `PATCH /api/v1/complaints/{ticketId}` `{status}` → Complaint | `404` | `409` (transition not allowed) | `422`
+- `GET /api/v1/stats` → `{total, byStatus:{New,"In Progress",Resolved}, byCategory:{...}, criticalOpen}`
+- `GET /health` (liveness) · `GET /api/v1/health/ready` (pings the DB)
+- Complaint = `{ticketId, description, location, photoUrl, category, department, urgency, aiSummary, status, statusHistory:[{status, at}], createdAt, updatedAt}`
+- Errors = `{detail: string, code: string}` (422 keeps the FastAPI default)
+- Status transitions: New→{In Progress, Resolved}, In Progress→{Resolved}, Resolved→{In Progress}
 
 **Verification commands**
-- backend: `backend\.venv\Scripts\python.exe -c "from app.main import app; print([r.path for r in app.routes])"` (run from `backend/`)
+- backend (from `backend/`): `.venv\Scripts\python.exe -c "from app.main import app; print(sorted({r.path for r in app.routes}))"` and `.venv\Scripts\python.exe -m pytest -q`
 - frontend: `npx vite build --outDir dist-<lane> --emptyOutDir`, then delete that folder. Use a separate folder per lane so parallel builds don't collide.
 
 **Wave order**
 1. Wave 1 (parallel): backend · citizen-ui · admin-ui
 2. Wave 2 (coordinator): integration (seed data, run both servers, full build), then polish
-3. Later (on request): tests for the backend endpoints
+3. Later (on request): tests for services, repositories, outbox relay, and API
