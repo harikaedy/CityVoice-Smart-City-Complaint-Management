@@ -76,6 +76,21 @@ class ComplaintRepository:
     async def count(self, filters: ComplaintFilters, session: MongoSession = None) -> int:
         return await self._collection.count_documents(self._query(filters), session=session)
 
+    async def search_by_owner(
+        self, owner_id: str, limit: int, offset: int, session: MongoSession = None
+    ) -> list[ComplaintDocument]:
+        """One page of a user's own complaints, newest first (index ownerId_createdAt)."""
+        cursor = (
+            self._collection.find({"ownerId": owner_id}, session=session)
+            .sort(_NEWEST_FIRST)
+            .skip(offset)
+            .limit(limit)
+        )
+        return [self._to_model(doc) async for doc in cursor]
+
+    async def count_by_owner(self, owner_id: str, session: MongoSession = None) -> int:
+        return await self._collection.count_documents({"ownerId": owner_id}, session=session)
+
     async def update_status(
         self,
         ticket_id: str,

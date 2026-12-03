@@ -25,6 +25,7 @@ from app.schemas.complaint import (
     ComplaintDocument,
     ComplaintFilters,
     ComplaintRead,
+    PageParams,
     StatusHistoryEntry,
     StatusUpdate,
 )
@@ -33,6 +34,7 @@ from app.schemas.events import (
     ComplaintStatusChangedPayload,
     OutboxEvent,
 )
+from app.schemas.user import CurrentUser
 from app.services.triage_service import Triage, triage
 
 logger = logging.getLogger(__name__)
@@ -65,7 +67,7 @@ class ComplaintService:
         self._triage = triage_fn
         self._clock = clock
 
-    async def create(self, data: ComplaintCreate) -> ComplaintRead:
+    async def create(self, data: ComplaintCreate, owner: CurrentUser) -> ComplaintRead:
         # Slow external call and hot-counter increment stay OUTSIDE the
         # transaction to keep it short and conflict-free.
         result = await self._triage(data.description)
@@ -87,6 +89,8 @@ class ComplaintService:
             created_at=now,
             updated_at=now,
             version=1,
+            owner_id=owner.id,
+            owner_email=owner.email,
         )
         event = OutboxEvent.new(
             EventType.COMPLAINT_CREATED,
@@ -99,6 +103,7 @@ class ComplaintService:
                 status=complaint.status,
                 location=complaint.location,
                 created_at=now,
+                owner_email=owner.email,
             ),
             max_attempts=self._max_attempts,
             now=now,
@@ -110,15 +115,34 @@ class ComplaintService:
 
         await self._uow.run(work)
         logger.info(
-            "complaint created ticket_id=%s category=%s urgency=%s",
+            "complaint created ticket_id=%s category=%s urgency=%s owner_id=%s",
             ticket_id,
             complaint.category,
             complaint.urgency,
+            owner.id,
         )
         return complaint.to_read()
 
-    async def get(self, ticket_id: str) -> ComplaintRead:
-        return (await self._require(normalize_ticket_id(ticket_id))).to_read()
+    async def get(self, ticket_id: str, viewer: CurrentUser) -> ComplaintRead:
+        """Owner or admin only. Anyone else gets the exact NotFound a missing
+        ticket gets, so sequential ticket IDs can't be probed for existence."""
+        ticket_id = normalize_ticket_id(ticket_id)
+        complaint = await self._complaints.get_by_ticket_id(ticket_id)
+        if complaint is None or not (viewer.is_admin or complaint.owner_id == viewer.id):
+            raise self._not_found(ticket_id)
+        return complaint.to_read()
+
+    async def list_for_owner(self, owner: CurrentUser, page: PageParams) -> Page[ComplaintRead]:
+        items, total = await asyncio.gather(
+            self._complaints.search_by_owner(owner.id, limit=page.limit, offset=page.offset),
+            self._complaints.count_by_owner(owner.id),
+        )
+        return Page[ComplaintRead](
+            items=[item.to_read() for item in items],
+            total=total,
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     async def list(self, filters: ComplaintFilters) -> Page[ComplaintRead]:
         items, total = await asyncio.gather(
@@ -196,5 +220,9 @@ class ComplaintService:
     async def _require(self, ticket_id: str) -> ComplaintDocument:
         complaint = await self._complaints.get_by_ticket_id(ticket_id)
         if complaint is None:
-            raise NotFoundError(f"Complaint {ticket_id} not found")
+            raise self._not_found(ticket_id)
         return complaint
+
+    @staticmethod
+    def _not_found(ticket_id: str) -> NotFoundError:
+        return NotFoundError(f"Complaint {ticket_id} not found")

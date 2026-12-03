@@ -66,6 +66,10 @@ class ComplaintDocument(ComplaintRead):
 
     version: int = Field(default=1, ge=1)
     seed: bool = False
+    # Internal ownership fields; never part of the API response. Seed data has
+    # no owner, so only admins can see it.
+    owner_id: str | None = None
+    owner_email: str | None = None
 
     def to_read(self) -> ComplaintRead:
         return ComplaintRead.model_validate(self.model_dump())
@@ -80,6 +84,13 @@ class StatusUpdate(CamelModel):
         ge=1,
         description="Optional optimistic-concurrency guard; 409 VERSION_CONFLICT on mismatch.",
     )
+
+
+class PageParams(BaseModel):
+    """`limit` / `offset` query parameters (e.g. `GET /api/v1/me/complaints`)."""
+
+    limit: int = Field(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE)
+    offset: int = Field(default=0, ge=0)
 
 
 class ComplaintFilters(BaseModel):

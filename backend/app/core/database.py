@@ -21,6 +21,7 @@ COMPLAINTS = "complaints"
 OUTBOX = "outbox"
 AUDIT_LOG = "audit_log"
 COUNTERS = "counters"
+USERS = "users"
 
 PROCESSED_OUTBOX_TTL_SECONDS = 7 * 24 * 60 * 60
 
@@ -33,6 +34,12 @@ INDEXES: dict[str, list[IndexModel]] = {
         ),
         IndexModel([("urgency", ASCENDING), ("createdAt", DESCENDING)], name="urgency_createdAt"),
         IndexModel([("createdAt", DESCENDING)], name="createdAt_desc"),
+        # "My complaints" (GET /me/complaints), newest first.
+        IndexModel([("ownerId", ASCENDING), ("createdAt", DESCENDING)], name="ownerId_createdAt"),
+    ],
+    USERS: [
+        IndexModel([("googleSub", ASCENDING)], name="uniq_googleSub", unique=True),
+        IndexModel([("email", ASCENDING)], name="uniq_email", unique=True),
     ],
     OUTBOX: [
         IndexModel([("status", ASCENDING), ("nextAttemptAt", ASCENDING)], name="status_nextAttemptAt"),

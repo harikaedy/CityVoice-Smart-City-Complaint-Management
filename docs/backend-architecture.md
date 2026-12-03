@@ -16,14 +16,16 @@ HTTP ─▶ api/v1/*          routes: HTTP <-> schemas, no logic
           └─▶ services/triage_service.py ─▶ Mistral (thread + timeout, never raises)
         domain/*          enums, taxonomy (category→department), status rules
         schemas/*         pydantic v2 at every boundary (camelCase on wire + in Mongo)
-        core/*            settings, Mongo lifecycle + indexes, errors, logging, clock
+        core/*            settings, Mongo lifecycle + indexes, errors, logging, clock,
+                          security (session JWT + cookie)
 
 outbox/relay.py ─▶ outbox/handlers.py (AuditLogHandler, NotificationHandler)
    runs in the API process or as `python -m app.outbox.worker`
 ```
 
 Errors: `AppError` subclasses map to `{detail, code}`. Examples are `NOT_FOUND`
-(404), `INVALID_STATUS_TRANSITION` / `VERSION_CONFLICT` (409),
+(404), `NOT_AUTHENTICATED` / `INVALID_GOOGLE_TOKEN` (401), `FORBIDDEN` (403),
+`AUTH_NOT_CONFIGURED` (503), `INVALID_STATUS_TRANSITION` / `VERSION_CONFLICT` (409),
 `DATABASE_UNAVAILABLE` (503) and `INTERNAL_ERROR` (500). A 422 keeps FastAPI's
 default body.
 
@@ -51,6 +53,89 @@ default body.
    status/updatedAt, `$inc` version and `$push` statusHistory. The
    `complaint.status_changed` event is added in the same transaction. If the
    update matches nothing, a concurrent writer won and the API returns 409.
+
+## Authentication & authorization
+
+Google sign-in with an **httpOnly session cookie**; the frontend never holds a
+token. Spec: `docs/design.md` §14.
+
+```
+GIS button ─▶ ID token ─▶ POST /api/v1/auth/google {credential}
+  services/auth_service.py
+    verify_oauth2_token(credential, Request(session=<pooled requests.Session>),
+                        audience=GOOGLE_CLIENT_ID)       (asyncio.to_thread)
+    require iss ∈ {accounts.google.com, https://accounts.google.com}, email_verified
+    role = admin if email ∈ ADMIN_EMAILS else citizen    (domain/rules.role_for_email)
+    repositories/user_repository.upsert_login            (keyed by googleSub)
+  core/security.py
+    HS256 JWT {sub: userId, email, role, iat, exp}  ─▶  Set-Cookie cv_session
+      HttpOnly; SameSite=Lax; Path=/; Max-Age=SESSION_TTL_HOURS·3600; Secure=COOKIE_SECURE
+```
+
+**Endpoints** (`api/v1/auth.py`, `api/v1/me.py`)
+
+| Endpoint | Result |
+|----------|--------|
+| `GET /auth/config` (public) | `{googleClientId, devLoginEnabled}` |
+| `POST /auth/google {credential}` | User + cookie · 401 `INVALID_GOOGLE_TOKEN` · 503 `AUTH_NOT_CONFIGURED` |
+| `POST /auth/dev-login {email, name?}` | User + cookie when `AUTH_DEV_LOGIN=true`, otherwise 404 (looks like no route) |
+| `GET /auth/me` | User · 401 `NOT_AUTHENTICATED` |
+| `POST /auth/logout` | 204, deletes the cookie with the same attributes |
+| `GET /me/complaints?limit&offset` | Page of the caller's complaints, newest first |
+
+User = `{id, email, name, picture, role}`; `id` is the `users._id` as a string.
+
+**Users.** One document per person:
+`{googleSub, email, name, picture, role, createdAt, lastLoginAt}`. Login
+upserts by `googleSub` (dev login uses `googleSub = "dev:" + email`). The
+role is **recomputed at every login**, so editing `ADMIN_EMAILS` takes effect
+at the next sign-in. Emails are stored lower-case and are unique. If a
+login's email already belongs to another `googleSub`, a Google-verified login
+re-keys that user to the verified `googleSub`, while a dev login just signs
+in as the existing user.
+
+**Request auth** (`api/deps.py`)
+- `get_current_user_optional`: reads the cookie, verifies the JWT (signature,
+  `exp`, required claims), then loads the user by id. A missing, invalid or
+  expired cookie, or an unknown user, gives `None`.
+- `get_current_user`: 401 `NOT_AUTHENTICATED` when that is `None`.
+- `require_admin`: 403 `FORBIDDEN` for non-admins.
+- `CurrentUser` = `{id, email, name, picture, role}`.
+
+**Authorization**
+
+| Endpoint | Signed out | Citizen | Admin |
+|----------|:---:|:---:|:---:|
+| `POST /complaints` | 401 | yes (stores owner) | yes |
+| `GET /me/complaints` | 401 | own | own |
+| `GET /complaints/{id}` | 401 | own; others 404 | all |
+| `GET /complaints`, `PATCH /complaints/{id}`, `GET /stats` | 401 | 403 | yes |
+| `/health`, `/api/v1/health/ready`, `/auth/config` | public | public | public |
+
+- The owner-or-admin check lives in `ComplaintService.get`, not in the route.
+  A non-owner gets the **same 404 body** as a missing ticket, so sequential
+  ticket IDs can't be probed for existence.
+- Complaints store `ownerId` and `ownerEmail` as internal fields. They are not
+  part of the Complaint response. Seeded complaints have `ownerId: null`, so
+  only admins see them.
+- The `complaint.created` outbox payload carries `ownerEmail` for a future
+  "complaint received" email.
+
+**Secrets and logging.** `SESSION_SECRET` signs the JWTs. If it is unset, a
+random per-process secret is generated at startup with a warning: sessions
+then reset on restart and aren't shared across processes, so always set it
+when running more than one API process. The credential, the JWT and the
+secret are never logged. Auth logs carry user ids only, and complaint logs
+carry ticket ids and owner ids, never emails.
+
+**CSRF.** `SameSite=Lax` plus a JSON-only API: cross-site form posts can't
+send `application/json`, and Lax withholds the cookie from cross-site
+subrequests. CORS keeps `allow_credentials=True` for the configured origins.
+
+**Settings:** `GOOGLE_CLIENT_ID`, `ADMIN_EMAILS` (comma-separated or JSON,
+lower-cased), `SESSION_SECRET`, `SESSION_TTL_HOURS=8`,
+`SESSION_COOKIE_NAME=cv_session`, `COOKIE_SECURE=false` (set it to true behind
+HTTPS) and `AUTH_DEV_LOGIN=false` (demo only, never in a real deployment).
 
 ## Outbox flow
 
@@ -92,6 +177,8 @@ relay: claim (lease) ─▶ handlers ─▶ processed      (TTL purge after 7 da
   - `complaints`: unique `ticketId`; `(status|category|urgency, createdAt desc)`; `createdAt desc`.
   - `outbox`: `(status, nextAttemptAt)`; `lockedUntil`; unique `eventId`; TTL on `processedAt`.
   - `audit_log`: unique `eventId`; `(aggregateId, occurredAt)`.
+  - `complaints` (auth): `(ownerId, createdAt desc)` for "my complaints".
+  - `users`: unique `googleSub`; unique `email`.
 - **Hot spots avoided.** The ticket counter is one atomic op outside
   transactions. Stats use a single `$facet` aggregation. Transactions stay
   short: no network calls run inside them.

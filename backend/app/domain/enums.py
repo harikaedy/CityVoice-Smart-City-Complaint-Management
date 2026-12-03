@@ -20,6 +20,11 @@ class EventType(StrEnum):
     COMPLAINT_STATUS_CHANGED = "complaint.status_changed"
 
 
+class Role(StrEnum):
+    CITIZEN = "citizen"
+    ADMIN = "admin"
+
+
 class OutboxStatus(StrEnum):
     PENDING = "pending"
     PROCESSING = "processing"

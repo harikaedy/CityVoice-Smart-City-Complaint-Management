@@ -24,6 +24,8 @@ class ComplaintCreatedPayload(CamelModel):
     status: ComplaintStatus
     location: str
     created_at: UtcDatetime
+    # For a future "complaint received" email. Kept out of every log line.
+    owner_email: str | None = None
 
 
 class ComplaintStatusChangedPayload(CamelModel):

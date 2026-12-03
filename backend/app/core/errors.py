@@ -54,6 +54,28 @@ class ServiceUnavailableError(AppError):
     status_code = 503
 
 
+class NotAuthenticatedError(AppError):
+    """No valid session cookie (missing, malformed, expired, or unknown user)."""
+
+    code = "NOT_AUTHENTICATED"
+    status_code = 401
+
+
+class ForbiddenError(AppError):
+    code = "FORBIDDEN"
+    status_code = 403
+
+
+class InvalidGoogleTokenError(AppError):
+    code = "INVALID_GOOGLE_TOKEN"
+    status_code = 401
+
+
+class AuthNotConfiguredError(AppError):
+    code = "AUTH_NOT_CONFIGURED"
+    status_code = 503
+
+
 def _error_body(detail: str, code: str) -> dict[str, str]:
     return {"detail": detail, "code": code}
 

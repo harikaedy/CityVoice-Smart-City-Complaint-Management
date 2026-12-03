@@ -12,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import mongo
 from app.core.errors import register_exception_handlers
 from app.core.logging import setup_logging
+from app.core.security import session_secret
 from app.outbox.handlers import build_default_registry
 from app.outbox.relay import OutboxRelay
 
@@ -43,6 +44,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     setup_logging(settings.log_level)
+    # Resolve the session signing key now so a missing SESSION_SECRET is
+    # warned about at startup, not on the first sign-in.
+    session_secret(settings)
 
     app = FastAPI(
         title=settings.app_name,
