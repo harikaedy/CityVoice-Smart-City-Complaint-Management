@@ -1,0 +1,99 @@
+"""Complaint request/response schemas and the persisted document shape."""
+
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.domain.enums import ComplaintStatus, Urgency
+from app.domain.taxonomy import CATEGORIES
+from app.schemas.common import CamelModel, UtcDatetime
+
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 100
+
+
+class ComplaintCreate(CamelModel):
+    """Body of `POST /api/v1/complaints`."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    description: str = Field(min_length=10, max_length=2000)
+    location: str = Field(min_length=2, max_length=200)
+    photo_url: str | None = Field(default=None, max_length=2048)
+
+    @field_validator("photo_url", mode="before")
+    @classmethod
+    def _blank_photo_is_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("photo_url")
+    @classmethod
+    def _http_url_only(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parsed = urlparse(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("photoUrl must be an absolute http(s) URL")
+        return value
+
+
+class StatusHistoryEntry(CamelModel):
+    status: ComplaintStatus
+    at: UtcDatetime
+
+
+class ComplaintRead(CamelModel):
+    """The public Complaint shape (API contract v1)."""
+
+    ticket_id: str
+    description: str
+    location: str
+    photo_url: str | None = None
+    category: str
+    department: str
+    urgency: Urgency
+    ai_summary: str
+    status: ComplaintStatus
+    status_history: list[StatusHistoryEntry]
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+
+
+class ComplaintDocument(ComplaintRead):
+    """What is stored in the `complaints` collection (superset of the API shape)."""
+
+    version: int = Field(default=1, ge=1)
+    seed: bool = False
+
+    def to_read(self) -> ComplaintRead:
+        return ComplaintRead.model_validate(self.model_dump())
+
+
+class StatusUpdate(CamelModel):
+    """Body of `PATCH /api/v1/complaints/{ticketId}`."""
+
+    status: ComplaintStatus
+    expected_version: int | None = Field(
+        default=None,
+        ge=1,
+        description="Optional optimistic-concurrency guard; 409 VERSION_CONFLICT on mismatch.",
+    )
+
+
+class ComplaintFilters(BaseModel):
+    """Query parameters of `GET /api/v1/complaints`."""
+
+    status: ComplaintStatus | None = None
+    urgency: Urgency | None = None
+    category: str | None = None
+    limit: int = Field(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE)
+    offset: int = Field(default=0, ge=0)
+
+    @field_validator("category")
+    @classmethod
+    def _known_category(cls, value: str | None) -> str | None:
+        if value is not None and value not in CATEGORIES:
+            raise ValueError(f"unknown category; expected one of: {', '.join(CATEGORIES)}")
+        return value

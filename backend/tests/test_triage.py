@@ -1,7 +1,7 @@
 import json
 
-from app import triage as triage_mod
-from app.triage import CATEGORIES, triage
+from app.services import triage_service as triage_mod
+from app.services.triage_service import CATEGORIES, triage
 
 
 async def test_triage_parses_valid_json(monkeypatch):
