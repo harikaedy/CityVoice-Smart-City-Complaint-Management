@@ -1,9 +1,11 @@
 // Contract file — coordinator-owned. Workers consume, never edit.
-// Backend API is versioned; Vite proxies /api -> http://localhost:8000.
+// Backend API is versioned; Vite proxies /api -> http://localhost:8000, so the
+// httpOnly session cookie is same-origin and sent automatically.
 const BASE = '/api/v1'
 
 async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     ...options,
   })
@@ -19,11 +21,12 @@ async function request(path, options = {}) {
       // non-JSON error body — keep statusText
     }
     const err = new Error(detail || 'Request failed')
-    err.status = res.status
+    err.status = res.status // 401 = not signed in, 403 = not allowed (e.g. not admin)
     err.code = code
     throw err
   }
 
+  if (res.status === 204) return null
   return res.json()
 }
 
@@ -31,36 +34,59 @@ async function request(path, options = {}) {
  * Complaint shape:
  * { ticketId, description, location, photoUrl, category, department, urgency,
  *   aiSummary, status, statusHistory: [{status, at}], createdAt, updatedAt }
+ *
+ * User shape:
+ * { id, email, name, picture, role: 'citizen' | 'admin' }
+ *
+ * Page shape: { items, total, limit, offset }
  */
 
-/** @param {{description: string, location: string, photoUrl?: string}} body */
+// ---------- Auth ----------
+
+/** @returns {Promise<{googleClientId: string | null, devLoginEnabled: boolean}>} */
+export const getAuthConfig = () => request('/auth/config')
+
+/** Exchange a Google Identity Services ID token for a session cookie. @param {string} credential */
+export const signInWithGoogle = (credential) =>
+  request('/auth/google', { method: 'POST', body: JSON.stringify({ credential }) })
+
+/** Only works when the backend has AUTH_DEV_LOGIN=true (demo fallback). */
+export const devLogin = (email, name) =>
+  request('/auth/dev-login', { method: 'POST', body: JSON.stringify({ email, name }) })
+
+/** @returns {Promise<object>} the User; throws err.status 401 when signed out */
+export const getMe = () => request('/auth/me')
+
+export const logout = () => request('/auth/logout', { method: 'POST' })
+
+// ---------- Complaints (citizen) ----------
+
+/** Requires sign-in. @param {{description: string, location: string, photoUrl?: string}} body */
 export const createComplaint = (body) =>
   request('/complaints', { method: 'POST', body: JSON.stringify(body) })
 
-/** @param {string} ticketId */
+/** Owner or admin only; anyone else gets 404. @param {string} ticketId */
 export const getComplaint = (ticketId) =>
   request(`/complaints/${encodeURIComponent(ticketId)}`)
 
-/**
- * @param {{status?: string, urgency?: string, category?: string, limit?: number, offset?: number}} filters
- * @returns {Promise<{items: object[], total: number, limit: number, offset: number}>}
- */
-export const listComplaints = (filters = {}) => {
-  const params = new URLSearchParams(
-    Object.entries(filters)
-      .filter(([, v]) => v !== undefined && v !== null && v !== '')
-      .map(([k, v]) => [k, String(v)]),
-  )
-  const qs = params.toString()
-  return request(`/complaints${qs ? `?${qs}` : ''}`)
-}
+/** The signed-in user's own complaints, newest first. */
+export const listMyComplaints = ({ limit, offset } = {}) =>
+  request(`/me/complaints${toQuery({ limit, offset })}`)
 
-/** @returns {Promise<{total: number, byStatus: Record<string, number>, byCategory: Record<string, number>, criticalOpen: number}>} */
+// ---------- Admin ----------
+
+/**
+ * Admin only (403 for citizens).
+ * @param {{status?: string, urgency?: string, category?: string, limit?: number, offset?: number}} filters
+ */
+export const listComplaints = (filters = {}) => request(`/complaints${toQuery(filters)}`)
+
+/** Admin only. @returns {Promise<{total: number, byStatus: Record<string, number>, byCategory: Record<string, number>, criticalOpen: number}>} */
 export const getStats = () => request('/stats')
 
 /**
- * Throws err.status 409 / err.code 'INVALID_STATUS_TRANSITION' when the move
- * is not allowed (see STATUS_TRANSITIONS in constants.js).
+ * Admin only. Throws err.status 409 / err.code 'INVALID_STATUS_TRANSITION' when
+ * the move is not allowed (see STATUS_TRANSITIONS in constants.js).
  * @param {string} ticketId @param {'New'|'In Progress'|'Resolved'} status
  */
 export const updateStatus = (ticketId, status) =>
@@ -68,3 +94,12 @@ export const updateStatus = (ticketId, status) =>
     method: 'PATCH',
     body: JSON.stringify({ status }),
   })
+
+function toQuery(params) {
+  const qs = new URLSearchParams(
+    Object.entries(params)
+      .filter(([, v]) => v !== undefined && v !== null && v !== '')
+      .map(([k, v]) => [k, String(v)]),
+  ).toString()
+  return qs ? `?${qs}` : ''
+}

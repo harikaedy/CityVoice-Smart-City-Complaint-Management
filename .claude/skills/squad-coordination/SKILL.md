@@ -90,6 +90,24 @@ Backend architecture (written by the backend lane): `docs/backend-architecture.m
 - Errors = `{detail: string, code: string}` (422 keeps the FastAPI default)
 - Status transitions: New→{In Progress, Resolved}, In Progress→{Resolved}, Resolved→{In Progress}
 
+### Wave 1b — Google sign-in (spec: `docs/design.md` §14)
+
+| Lane | Agent | Owns (exclusive) | Stops at |
+|------|-------|------------------|----------|
+| **backend-auth** | backend-auth-agent | everything under `backend/` (except `.venv/`) + `docs/backend-architecture.md` (add an Auth section) | Auth endpoints + authz on complaint routes + users collection; app imports; existing tests pass |
+| **frontend-auth** | frontend-auth-agent | `frontend/src/App.jsx`, `frontend/src/main.jsx`, `frontend/src/components/Layout.{jsx,css}`, `frontend/src/components/auth/**`, `frontend/src/pages/{Login,MyComplaints}.{jsx,css}`, `frontend/src/pages/{Confirmation,Track}.jsx` (auth-related tweaks only) | Sign-in page, AuthProvider, guards, header user menu, My complaints page; build passes |
+
+**Auth API contract (additions):**
+- `GET /api/v1/auth/config` → `{googleClientId: string|null, devLoginEnabled: bool}` (public)
+- `POST /api/v1/auth/google` `{credential}` → `200` User + sets `cv_session` cookie | `401` `INVALID_GOOGLE_TOKEN` | `503` `AUTH_NOT_CONFIGURED` (no client ID)
+- `POST /api/v1/auth/dev-login` `{email, name?}` → `200` User + cookie, only when `AUTH_DEV_LOGIN=true`, otherwise `404`
+- `GET /api/v1/auth/me` → User | `401` `NOT_AUTHENTICATED`
+- `POST /api/v1/auth/logout` → `204`, clears the cookie
+- `GET /api/v1/me/complaints?limit=&offset=` → Page<Complaint> (the caller's own, newest first)
+- User = `{id, email, name, picture, role: "citizen"|"admin"}`
+- Authorization: `POST /complaints` needs sign-in (`401`). `GET /complaints/{id}` is for the owner or an admin; anyone else gets `404`. `GET /complaints`, `PATCH`, and `/stats` are admin-only (`401` when signed out, `403` `FORBIDDEN` for citizens). `/health` and `/api/v1/health/ready` stay public.
+- New frontend client fns: `getAuthConfig`, `signInWithGoogle`, `devLogin`, `getMe`, `logout`, `listMyComplaints`
+
 **Verification commands**
 - backend (from `backend/`): `.venv\Scripts\python.exe -c "from app.main import app; print(sorted({r.path for r in app.routes}))"` and `.venv\Scripts\python.exe -m pytest -q`
 - frontend: `npx vite build --outDir dist-<lane> --emptyOutDir`, then delete that folder. Use a separate folder per lane so parallel builds don't collide.
