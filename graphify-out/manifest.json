@@ -1,0 +1,842 @@
+{
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\__init__.py": {
+    "mtime": 1796291312.1099231,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\api\\__init__.py": {
+    "mtime": 1796291312.1109219,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\api\\deps.py": {
+    "mtime": 1796291312.1119225,
+    "seen": 1796295634.334164,
+    "ast_hash": "3a11f87200bed32c65d7191db8b82f15",
+    "semantic_hash": "3a11f87200bed32c65d7191db8b82f15"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\api\\v1\\__init__.py": {
+    "mtime": 1796291312.1119225,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\api\\v1\\auth.py": {
+    "mtime": 1796291312.117678,
+    "seen": 1796295634.334164,
+    "ast_hash": "a5a2d41a1599a1460525bcc96afaddc8",
+    "semantic_hash": "a5a2d41a1599a1460525bcc96afaddc8"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\api\\v1\\complaints.py": {
+    "mtime": 1796291312.1182175,
+    "seen": 1796295634.334164,
+    "ast_hash": "178dc50f9ae1a0e5dd689d741635ab1a",
+    "semantic_hash": "178dc50f9ae1a0e5dd689d741635ab1a"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\api\\v1\\health.py": {
+    "mtime": 1796291312.1182175,
+    "seen": 1796295634.334164,
+    "ast_hash": "68b6554c381435df2031a30991a67e27",
+    "semantic_hash": "68b6554c381435df2031a30991a67e27"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\api\\v1\\me.py": {
+    "mtime": 1796291312.1192236,
+    "seen": 1796295634.334164,
+    "ast_hash": "e0e10eb649626939dc516b9e8f4e2f71",
+    "semantic_hash": "e0e10eb649626939dc516b9e8f4e2f71"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\api\\v1\\router.py": {
+    "mtime": 1796291312.1192236,
+    "seen": 1796295634.334164,
+    "ast_hash": "31261288ff6b02fcc4a345488752e402",
+    "semantic_hash": "31261288ff6b02fcc4a345488752e402"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\api\\v1\\stats.py": {
+    "mtime": 1796291312.120222,
+    "seen": 1796295634.334164,
+    "ast_hash": "27e668bc4ce6d1de9ae5a4f796aaaf76",
+    "semantic_hash": "27e668bc4ce6d1de9ae5a4f796aaaf76"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\core\\__init__.py": {
+    "mtime": 1796291312.120222,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\core\\clock.py": {
+    "mtime": 1796291312.1212223,
+    "seen": 1796295634.334164,
+    "ast_hash": "59639790ad3e6ac7163ce41cbcc2fe6e",
+    "semantic_hash": "59639790ad3e6ac7163ce41cbcc2fe6e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\core\\config.py": {
+    "mtime": 1796291312.1212223,
+    "seen": 1796295634.334164,
+    "ast_hash": "1533d782b35d90d73fa75129ff53550f",
+    "semantic_hash": "1533d782b35d90d73fa75129ff53550f"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\core\\database.py": {
+    "mtime": 1796291312.1222255,
+    "seen": 1796295634.334164,
+    "ast_hash": "91d3e9490b7000b37d4f5d9da723b449",
+    "semantic_hash": "91d3e9490b7000b37d4f5d9da723b449"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\core\\errors.py": {
+    "mtime": 1796291312.1222255,
+    "seen": 1796295634.334164,
+    "ast_hash": "7b43193773252421a4ff5d073f019bea",
+    "semantic_hash": "7b43193773252421a4ff5d073f019bea"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\core\\logging.py": {
+    "mtime": 1796291312.1232226,
+    "seen": 1796295634.334164,
+    "ast_hash": "3585362144bd1a546f90607a795e6072",
+    "semantic_hash": "3585362144bd1a546f90607a795e6072"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\core\\security.py": {
+    "mtime": 1796291312.1232226,
+    "seen": 1796295634.334164,
+    "ast_hash": "e1dddbef2737e8479c28e70506aa45cb",
+    "semantic_hash": "e1dddbef2737e8479c28e70506aa45cb"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\domain\\__init__.py": {
+    "mtime": 1796291312.124222,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\domain\\enums.py": {
+    "mtime": 1796291312.124222,
+    "seen": 1796295634.334164,
+    "ast_hash": "dac6aefc38b8f3560003f76c42b84733",
+    "semantic_hash": "dac6aefc38b8f3560003f76c42b84733"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\domain\\rules.py": {
+    "mtime": 1796291312.1252224,
+    "seen": 1796295634.334164,
+    "ast_hash": "e69f1f7266c062db5c03376af17f24de",
+    "semantic_hash": "e69f1f7266c062db5c03376af17f24de"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\domain\\taxonomy.py": {
+    "mtime": 1796291312.1252224,
+    "seen": 1796295634.334164,
+    "ast_hash": "487cfa92f84cc073ec79c20178e4ed0b",
+    "semantic_hash": "487cfa92f84cc073ec79c20178e4ed0b"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\main.py": {
+    "mtime": 1796291312.1262226,
+    "seen": 1796295634.334164,
+    "ast_hash": "4a76fff0f0aaa92490a0bdeeeb7880ea",
+    "semantic_hash": "4a76fff0f0aaa92490a0bdeeeb7880ea"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\outbox\\__init__.py": {
+    "mtime": 1796291312.1262226,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\outbox\\handlers.py": {
+    "mtime": 1796291312.127223,
+    "seen": 1796295634.334164,
+    "ast_hash": "a37fab080d2cfd6022643853f51fbb80",
+    "semantic_hash": "a37fab080d2cfd6022643853f51fbb80"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\outbox\\relay.py": {
+    "mtime": 1796291312.127223,
+    "seen": 1796295634.334164,
+    "ast_hash": "5ea74d69b6be3d6c0752797c222d7533",
+    "semantic_hash": "5ea74d69b6be3d6c0752797c222d7533"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\outbox\\unit_of_work.py": {
+    "mtime": 1796291312.1411517,
+    "seen": 1796295634.334164,
+    "ast_hash": "9dcfb44b71d512a9a609d8eb86678225",
+    "semantic_hash": "9dcfb44b71d512a9a609d8eb86678225"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\outbox\\worker.py": {
+    "mtime": 1796291312.1411517,
+    "seen": 1796295634.334164,
+    "ast_hash": "8bc8ba4f95c73423d14c0039e8d57453",
+    "semantic_hash": "8bc8ba4f95c73423d14c0039e8d57453"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\repositories\\__init__.py": {
+    "mtime": 1796291312.142154,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\repositories\\audit_log_repository.py": {
+    "mtime": 1796291312.142154,
+    "seen": 1796295634.334164,
+    "ast_hash": "c8a84b11a5f53d160baf857a8f6b784b",
+    "semantic_hash": "c8a84b11a5f53d160baf857a8f6b784b"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\repositories\\base.py": {
+    "mtime": 1796291312.1431525,
+    "seen": 1796295634.334164,
+    "ast_hash": "c1e4e84cd53c2f45c079e7d131fb9f91",
+    "semantic_hash": "c1e4e84cd53c2f45c079e7d131fb9f91"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\repositories\\complaint_repository.py": {
+    "mtime": 1796291312.1431525,
+    "seen": 1796295634.334164,
+    "ast_hash": "a796d20ab1e69df675d64990e9ce7704",
+    "semantic_hash": "a796d20ab1e69df675d64990e9ce7704"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\repositories\\counter_repository.py": {
+    "mtime": 1796291312.1441534,
+    "seen": 1796295634.334164,
+    "ast_hash": "2b7367ea0387d7045e71bfe76ddc95bf",
+    "semantic_hash": "2b7367ea0387d7045e71bfe76ddc95bf"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\repositories\\idempotency_repository.py": {
+    "mtime": 1796291312.1451526,
+    "seen": 1796295634.334164,
+    "ast_hash": "41b124ccdb118703d2e138cb471e63f5",
+    "semantic_hash": "41b124ccdb118703d2e138cb471e63f5"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\repositories\\outbox_repository.py": {
+    "mtime": 1796291312.1451526,
+    "seen": 1796295634.334164,
+    "ast_hash": "25aa79469e22a77d9e4338865ca38fcb",
+    "semantic_hash": "25aa79469e22a77d9e4338865ca38fcb"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\repositories\\user_repository.py": {
+    "mtime": 1796291312.1521702,
+    "seen": 1796295634.334164,
+    "ast_hash": "591346b5763e9a5f859646e25982ebe1",
+    "semantic_hash": "591346b5763e9a5f859646e25982ebe1"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\schemas\\__init__.py": {
+    "mtime": 1796291312.1531725,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\schemas\\common.py": {
+    "mtime": 1796291312.1541715,
+    "seen": 1796295634.334164,
+    "ast_hash": "1001b2788c2cac8d81c6ba69706ecc80",
+    "semantic_hash": "1001b2788c2cac8d81c6ba69706ecc80"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\schemas\\complaint.py": {
+    "mtime": 1796291312.1541715,
+    "seen": 1796295634.334164,
+    "ast_hash": "1ca6f69380af9a2eb455258e2d737f48",
+    "semantic_hash": "1ca6f69380af9a2eb455258e2d737f48"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\schemas\\events.py": {
+    "mtime": 1796291312.1551712,
+    "seen": 1796295634.334164,
+    "ast_hash": "08fa30fd299e1fb7fc6678a3591e3712",
+    "semantic_hash": "08fa30fd299e1fb7fc6678a3591e3712"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\schemas\\idempotency.py": {
+    "mtime": 1796291312.1551712,
+    "seen": 1796295634.334164,
+    "ast_hash": "acc8c289e9a7db94a38ca4087f586769",
+    "semantic_hash": "acc8c289e9a7db94a38ca4087f586769"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\schemas\\stats.py": {
+    "mtime": 1796291312.1551712,
+    "seen": 1796295634.334164,
+    "ast_hash": "1a672c0057a06c4cc2d7052695fd4a10",
+    "semantic_hash": "1a672c0057a06c4cc2d7052695fd4a10"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\schemas\\user.py": {
+    "mtime": 1796291312.1566145,
+    "seen": 1796295634.334164,
+    "ast_hash": "95611ec638d7021963c58358c817cb39",
+    "semantic_hash": "95611ec638d7021963c58358c817cb39"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\seed.py": {
+    "mtime": 1796291312.1572795,
+    "seen": 1796295634.334164,
+    "ast_hash": "c037f3096224d060820ae2ee540fffbb",
+    "semantic_hash": "c037f3096224d060820ae2ee540fffbb"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\services\\__init__.py": {
+    "mtime": 1796291312.1572795,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\services\\auth_service.py": {
+    "mtime": 1796291312.158514,
+    "seen": 1796295634.334164,
+    "ast_hash": "acf502d6f5d3ac686f1e240ea1803da1",
+    "semantic_hash": "acf502d6f5d3ac686f1e240ea1803da1"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\services\\complaint_service.py": {
+    "mtime": 1796291312.158514,
+    "seen": 1796295634.334164,
+    "ast_hash": "07a0a8ed7d48f9b51374db2343603fcc",
+    "semantic_hash": "07a0a8ed7d48f9b51374db2343603fcc"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\services\\stats_service.py": {
+    "mtime": 1796291312.1595187,
+    "seen": 1796295634.334164,
+    "ast_hash": "2b60c1d0c4a20f13167650e0dbc1a41f",
+    "semantic_hash": "2b60c1d0c4a20f13167650e0dbc1a41f"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\app\\services\\triage_service.py": {
+    "mtime": 1796291312.1595187,
+    "seen": 1796295634.334164,
+    "ast_hash": "47162643e44428eb4ff00619a577b649",
+    "semantic_hash": "47162643e44428eb4ff00619a577b649"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\tests\\__init__.py": {
+    "mtime": 1796291312.1615186,
+    "seen": 1796295634.334164,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\tests\\test_health.py": {
+    "mtime": 1796291312.1615186,
+    "seen": 1796295634.334164,
+    "ast_hash": "96abed1175fbc79c87f3e1a05e32d813",
+    "semantic_hash": "96abed1175fbc79c87f3e1a05e32d813"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\tests\\test_triage.py": {
+    "mtime": 1796291312.1615186,
+    "seen": 1796295634.334164,
+    "ast_hash": "f992600f48279ef2680c2fe7b765b72e",
+    "semantic_hash": "f992600f48279ef2680c2fe7b765b72e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\.oxlintrc.json": {
+    "mtime": 1796291312.1655216,
+    "seen": 1796295634.334164,
+    "ast_hash": "2d750bd852cf8fe072f64a62ab29084b",
+    "semantic_hash": "2d750bd852cf8fe072f64a62ab29084b"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\package.json": {
+    "mtime": 1796291312.168025,
+    "seen": 1796295634.334164,
+    "ast_hash": "5c0c8ca109073d51b4fae9772b234924",
+    "semantic_hash": "5c0c8ca109073d51b4fae9772b234924"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\App.css": {
+    "mtime": 1796291312.1910262,
+    "seen": 1796295634.334164,
+    "ast_hash": "d50b22ec1c7c7a6b2f2adc9c9fe14dba",
+    "semantic_hash": "d50b22ec1c7c7a6b2f2adc9c9fe14dba"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\App.jsx": {
+    "mtime": 1796291312.1920273,
+    "seen": 1796295634.334164,
+    "ast_hash": "764f3c86560f7176b979ec108300c592",
+    "semantic_hash": "764f3c86560f7176b979ec108300c592"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\api\\client.js": {
+    "mtime": 1796291312.1930287,
+    "seen": 1796295634.334164,
+    "ast_hash": "91e2b6c26daaea4015e1712f738fefbb",
+    "semantic_hash": "91e2b6c26daaea4015e1712f738fefbb"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\api\\constants.js": {
+    "mtime": 1796291312.1930287,
+    "seen": 1796295634.334164,
+    "ast_hash": "545109c8eb97727bc672719dd8dfc6e8",
+    "semantic_hash": "545109c8eb97727bc672719dd8dfc6e8"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\AiTriage.css": {
+    "mtime": 1796291312.19403,
+    "seen": 1796295634.334164,
+    "ast_hash": "0b375f348336cb79c68ead58d1880753",
+    "semantic_hash": "0b375f348336cb79c68ead58d1880753"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\AiTriage.jsx": {
+    "mtime": 1796291312.19403,
+    "seen": 1796295634.334164,
+    "ast_hash": "922c9fb3c40e0254243b2daaeb6cb428",
+    "semantic_hash": "922c9fb3c40e0254243b2daaeb6cb428"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\Badge.css": {
+    "mtime": 1796291312.1950274,
+    "seen": 1796295634.334164,
+    "ast_hash": "fc3a8941db3508fb66b46991aba49dca",
+    "semantic_hash": "fc3a8941db3508fb66b46991aba49dca"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\CopyButton.css": {
+    "mtime": 1796291312.1950274,
+    "seen": 1796295634.334164,
+    "ast_hash": "a80a97d39a14d08213ee24177165f85a",
+    "semantic_hash": "a80a97d39a14d08213ee24177165f85a"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\CopyButton.jsx": {
+    "mtime": 1796291312.2130013,
+    "seen": 1796295634.334164,
+    "ast_hash": "879602c00f96b3f99fbfff375ca0bcea",
+    "semantic_hash": "879602c00f96b3f99fbfff375ca0bcea"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\DateTime.jsx": {
+    "mtime": 1796291312.2130013,
+    "seen": 1796295634.334164,
+    "ast_hash": "b58783178e5128fe5457e53d1792472f",
+    "semantic_hash": "b58783178e5128fe5457e53d1792472f"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\ErrorBoundary.css": {
+    "mtime": 1796291312.2867124,
+    "seen": 1796295634.334164,
+    "ast_hash": "92a0363e3e433e49c63b03765f4004ea",
+    "semantic_hash": "92a0363e3e433e49c63b03765f4004ea"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\ErrorBoundary.jsx": {
+    "mtime": 1796291312.2867124,
+    "seen": 1796295634.334164,
+    "ast_hash": "9e468c914fa1fd74a8b4df9b2658b52e",
+    "semantic_hash": "9e468c914fa1fd74a8b4df9b2658b52e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\Field.css": {
+    "mtime": 1796291312.2892208,
+    "seen": 1796295634.334164,
+    "ast_hash": "ba14d0a7d9240336095eedc16d964045",
+    "semantic_hash": "ba14d0a7d9240336095eedc16d964045"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\Field.jsx": {
+    "mtime": 1796291312.2892208,
+    "seen": 1796295634.334164,
+    "ast_hash": "3933034b69da16f6ac133a664a1c3472",
+    "semantic_hash": "3933034b69da16f6ac133a664a1c3472"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\Icons.jsx": {
+    "mtime": 1796291312.291225,
+    "seen": 1796295634.334164,
+    "ast_hash": "4e1352ce10439cab92752b9992acb244",
+    "semantic_hash": "4e1352ce10439cab92752b9992acb244"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\Layout.css": {
+    "mtime": 1796291312.292225,
+    "seen": 1796295634.334164,
+    "ast_hash": "a09889fd7a6ebeed61e762cd976c7cde",
+    "semantic_hash": "a09889fd7a6ebeed61e762cd976c7cde"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\Layout.jsx": {
+    "mtime": 1796291312.2932253,
+    "seen": 1796295634.334164,
+    "ast_hash": "b1169fbe3c54aaae5687d1e3c5ee5b60",
+    "semantic_hash": "b1169fbe3c54aaae5687d1e3c5ee5b60"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\NotFound.jsx": {
+    "mtime": 1796291312.2932253,
+    "seen": 1796295634.334164,
+    "ast_hash": "e3fca3675cee780df01a9b967f058aa9",
+    "semantic_hash": "e3fca3675cee780df01a9b967f058aa9"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\Spinner.css": {
+    "mtime": 1796291312.2942271,
+    "seen": 1796295634.334164,
+    "ast_hash": "3334bc5c5ed0ccd55e2bd82a88912e94",
+    "semantic_hash": "3334bc5c5ed0ccd55e2bd82a88912e94"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\Spinner.jsx": {
+    "mtime": 1796291312.2942271,
+    "seen": 1796295634.334164,
+    "ast_hash": "964ecab79e9970d87d4c42f692ce00e5",
+    "semantic_hash": "964ecab79e9970d87d4c42f692ce00e5"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\StatusBadge.jsx": {
+    "mtime": 1796291312.295228,
+    "seen": 1796295634.334164,
+    "ast_hash": "2fb02ca5fdd86e990f731fa671993254",
+    "semantic_hash": "2fb02ca5fdd86e990f731fa671993254"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\StatusTimeline.css": {
+    "mtime": 1796291312.297226,
+    "seen": 1796295634.334164,
+    "ast_hash": "1690ea0951b6cdc9dde6347715cd2ef4",
+    "semantic_hash": "1690ea0951b6cdc9dde6347715cd2ef4"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\StatusTimeline.jsx": {
+    "mtime": 1796291312.2982256,
+    "seen": 1796295634.334164,
+    "ast_hash": "8c49c481a2b3488e5c8bb20e007840d1",
+    "semantic_hash": "8c49c481a2b3488e5c8bb20e007840d1"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\TriageBadge.css": {
+    "mtime": 1796291312.2982256,
+    "seen": 1796295634.334164,
+    "ast_hash": "8bf5a00da3cb2c7a357fad84e0c8c009",
+    "semantic_hash": "8bf5a00da3cb2c7a357fad84e0c8c009"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\TriageBadge.jsx": {
+    "mtime": 1796291312.299298,
+    "seen": 1796295634.334164,
+    "ast_hash": "6abda7826a3a44e8fc93f7940500f7be",
+    "semantic_hash": "6abda7826a3a44e8fc93f7940500f7be"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\UrgencyBadge.jsx": {
+    "mtime": 1796291312.299298,
+    "seen": 1796295634.334164,
+    "ast_hash": "799a08eb40ed63cad581cf855ce8bb46",
+    "semantic_hash": "799a08eb40ed63cad581cf855ce8bb46"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\Badges.jsx": {
+    "mtime": 1796291312.3002985,
+    "seen": 1796295634.334164,
+    "ast_hash": "e20082143b4b5b074ee1eb25b95f88e4",
+    "semantic_hash": "e20082143b4b5b074ee1eb25b95f88e4"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\CategoryChart.jsx": {
+    "mtime": 1796291312.3581662,
+    "seen": 1796295634.334164,
+    "ast_hash": "8e0f10bc42b2b4bb1bbef7e16d80486a",
+    "semantic_hash": "8e0f10bc42b2b4bb1bbef7e16d80486a"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\Charts.css": {
+    "mtime": 1796291312.379192,
+    "seen": 1796295634.334164,
+    "ast_hash": "f2450544a30c4f5df6fbc3a90ae8138d",
+    "semantic_hash": "f2450544a30c4f5df6fbc3a90ae8138d"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\ComplaintTable.css": {
+    "mtime": 1796291312.380197,
+    "seen": 1796295634.334164,
+    "ast_hash": "ab68722d821b5c3c36a24b0d53cdb39a",
+    "semantic_hash": "ab68722d821b5c3c36a24b0d53cdb39a"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\ComplaintTable.jsx": {
+    "mtime": 1796291312.380197,
+    "seen": 1796295634.334164,
+    "ast_hash": "8cdcbc88546fae3b39f2f6b82ddb2a4d",
+    "semantic_hash": "8cdcbc88546fae3b39f2f6b82ddb2a4d"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\Filters.css": {
+    "mtime": 1796291312.3811958,
+    "seen": 1796295634.334164,
+    "ast_hash": "fa6e42525f9c32e4a9f320a5c1d6b89f",
+    "semantic_hash": "fa6e42525f9c32e4a9f320a5c1d6b89f"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\Filters.jsx": {
+    "mtime": 1796291312.3953993,
+    "seen": 1796295634.334164,
+    "ast_hash": "8a5d83868d78467f5fb93f78c49f9539",
+    "semantic_hash": "8a5d83868d78467f5fb93f78c49f9539"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\Icons.jsx": {
+    "mtime": 1796291312.3953993,
+    "seen": 1796295634.334164,
+    "ast_hash": "d899c092cf43b33dd1876e90c3afc05d",
+    "semantic_hash": "d899c092cf43b33dd1876e90c3afc05d"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\KpiRow.css": {
+    "mtime": 1796291312.396402,
+    "seen": 1796295634.334164,
+    "ast_hash": "81a081444e62d2816cdbe6ad7ca7671c",
+    "semantic_hash": "81a081444e62d2816cdbe6ad7ca7671c"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\KpiRow.jsx": {
+    "mtime": 1796291312.3973987,
+    "seen": 1796295634.334164,
+    "ast_hash": "a8a8a36b29173c79e4b3f7b7608d22ba",
+    "semantic_hash": "a8a8a36b29173c79e4b3f7b7608d22ba"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\Pagination.jsx": {
+    "mtime": 1796291312.3973987,
+    "seen": 1796295634.334164,
+    "ast_hash": "9315643491baf2ac2d3bb9cbe43b3a06",
+    "semantic_hash": "9315643491baf2ac2d3bb9cbe43b3a06"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\StatusChart.jsx": {
+    "mtime": 1796291312.3983996,
+    "seen": 1796295634.334164,
+    "ast_hash": "db9838506690a172200d988933b4063d",
+    "semantic_hash": "db9838506690a172200d988933b4063d"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\StatusSelect.jsx": {
+    "mtime": 1796291312.399645,
+    "seen": 1796295634.334164,
+    "ast_hash": "536ba80e2e4c075af97028f5b57c0408",
+    "semantic_hash": "536ba80e2e4c075af97028f5b57c0408"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\Toast.jsx": {
+    "mtime": 1796291312.399645,
+    "seen": 1796295634.334164,
+    "ast_hash": "37deb62247204ef601b401058fb5634f",
+    "semantic_hash": "37deb62247204ef601b401058fb5634f"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\admin.css": {
+    "mtime": 1796291312.4006462,
+    "seen": 1796295634.334164,
+    "ast_hash": "411776a9551d38d32e98c10202bf4c05",
+    "semantic_hash": "411776a9551d38d32e98c10202bf4c05"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\chartColors.js": {
+    "mtime": 1796291312.4006462,
+    "seen": 1796295634.334164,
+    "ast_hash": "6458b211fe92262086895cf4851f34db",
+    "semantic_hash": "6458b211fe92262086895cf4851f34db"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\admin\\format.js": {
+    "mtime": 1796291312.4016445,
+    "seen": 1796295634.334164,
+    "ast_hash": "6db3fdfc56707900e9d14b750cebd7db",
+    "semantic_hash": "6db3fdfc56707900e9d14b750cebd7db"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\AuthIcons.jsx": {
+    "mtime": 1796291312.4026449,
+    "seen": 1796295634.334164,
+    "ast_hash": "51115b05197a28be79527271612114b0",
+    "semantic_hash": "51115b05197a28be79527271612114b0"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\AuthPending.jsx": {
+    "mtime": 1796291312.4026449,
+    "seen": 1796295634.334164,
+    "ast_hash": "62133b0cb7a0e1824fabe3069d26f17a",
+    "semantic_hash": "62133b0cb7a0e1824fabe3069d26f17a"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\AuthProvider.jsx": {
+    "mtime": 1796291312.4036448,
+    "seen": 1796295634.334164,
+    "ast_hash": "c1af45d8e6b06af17af0e78d83412c19",
+    "semantic_hash": "c1af45d8e6b06af17af0e78d83412c19"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\Avatar.jsx": {
+    "mtime": 1796291312.404645,
+    "seen": 1796295634.334164,
+    "ast_hash": "a9dcb33104ba9a121ce243560b263aa6",
+    "semantic_hash": "a9dcb33104ba9a121ce243560b263aa6"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\GoogleSignInButton.jsx": {
+    "mtime": 1796291312.404645,
+    "seen": 1796295634.334164,
+    "ast_hash": "28d7351a61e367cda86daacc417a6e31",
+    "semantic_hash": "28d7351a61e367cda86daacc417a6e31"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\RequireAdmin.jsx": {
+    "mtime": 1796291312.4251769,
+    "seen": 1796295634.334164,
+    "ast_hash": "ae9aba6d3d35f9151b79b5258469e2a3",
+    "semantic_hash": "ae9aba6d3d35f9151b79b5258469e2a3"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\RequireAuth.jsx": {
+    "mtime": 1796291312.4261787,
+    "seen": 1796295634.334164,
+    "ast_hash": "e3db9d36d0e9fedf6f68cc2cf21c1506",
+    "semantic_hash": "e3db9d36d0e9fedf6f68cc2cf21c1506"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\auth.css": {
+    "mtime": 1796291312.427177,
+    "seen": 1796295634.334164,
+    "ast_hash": "71b4e271807114b7cf415c33eb450130",
+    "semantic_hash": "71b4e271807114b7cf415c33eb450130"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\messages.js": {
+    "mtime": 1796291312.427177,
+    "seen": 1796295634.334164,
+    "ast_hash": "94f6a203532f8ef85cbeb6b195886612",
+    "semantic_hash": "94f6a203532f8ef85cbeb6b195886612"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\redirect.js": {
+    "mtime": 1796291312.4281766,
+    "seen": 1796295634.334164,
+    "ast_hash": "0e6940cb8932fb05fd5a42e3b2c2e94c",
+    "semantic_hash": "0e6940cb8932fb05fd5a42e3b2c2e94c"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\auth\\useAuth.js": {
+    "mtime": 1796291312.4286847,
+    "seen": 1796295634.334164,
+    "ast_hash": "cecb217318b80da6b65555c9df8c68a0",
+    "semantic_hash": "cecb217318b80da6b65555c9df8c68a0"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\lazyWithRetry.js": {
+    "mtime": 1796291312.4286847,
+    "seen": 1796295634.334164,
+    "ast_hash": "4c98d1c6242ead1bb6b8d6512a4efe8a",
+    "semantic_hash": "4c98d1c6242ead1bb6b8d6512a4efe8a"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\components\\useSubmitDraft.js": {
+    "mtime": 1796291312.4296863,
+    "seen": 1796295634.334164,
+    "ast_hash": "be9c75de687ed3b96f9d58e9c210d2cd",
+    "semantic_hash": "be9c75de687ed3b96f9d58e9c210d2cd"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\index.css": {
+    "mtime": 1796291312.4492304,
+    "seen": 1796295634.334164,
+    "ast_hash": "2872c80010fe9adbe0c7ba0ab772c4a3",
+    "semantic_hash": "2872c80010fe9adbe0c7ba0ab772c4a3"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\main.jsx": {
+    "mtime": 1796291312.4502308,
+    "seen": 1796295634.334164,
+    "ast_hash": "fd8e6790c744120488eda6db285c6b75",
+    "semantic_hash": "fd8e6790c744120488eda6db285c6b75"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\AdminDashboard.css": {
+    "mtime": 1796291312.4512317,
+    "seen": 1796295634.334164,
+    "ast_hash": "8e219f85f8e0285a0f710f3cc08fe083",
+    "semantic_hash": "8e219f85f8e0285a0f710f3cc08fe083"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\AdminDashboard.jsx": {
+    "mtime": 1796291312.4512317,
+    "seen": 1796295634.334164,
+    "ast_hash": "d2b367589cab57a7784bc42dc66f1122",
+    "semantic_hash": "d2b367589cab57a7784bc42dc66f1122"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Confirmation.css": {
+    "mtime": 1796291312.4542315,
+    "seen": 1796295634.334164,
+    "ast_hash": "6ffe5a480f54deb8af9a8936bcd4db4f",
+    "semantic_hash": "6ffe5a480f54deb8af9a8936bcd4db4f"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Confirmation.jsx": {
+    "mtime": 1796291312.4552302,
+    "seen": 1796295634.334164,
+    "ast_hash": "68c9e4339027f5d760019af988f6c933",
+    "semantic_hash": "68c9e4339027f5d760019af988f6c933"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Landing.css": {
+    "mtime": 1796291312.4562323,
+    "seen": 1796295634.334164,
+    "ast_hash": "dbd9e7c732e2fa27837c36c74b1ad73c",
+    "semantic_hash": "dbd9e7c732e2fa27837c36c74b1ad73c"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Landing.jsx": {
+    "mtime": 1796291312.457231,
+    "seen": 1796295634.334164,
+    "ast_hash": "a4f3fa68a22337bd2e728dff4c678e86",
+    "semantic_hash": "a4f3fa68a22337bd2e728dff4c678e86"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Login.css": {
+    "mtime": 1796291312.4665601,
+    "seen": 1796295634.334164,
+    "ast_hash": "6cfb3d85d56e57a94ee2102378b43871",
+    "semantic_hash": "6cfb3d85d56e57a94ee2102378b43871"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Login.jsx": {
+    "mtime": 1796291312.4665601,
+    "seen": 1796295634.334164,
+    "ast_hash": "060e9c2f5ecaa714bfd67c8c05e37f29",
+    "semantic_hash": "060e9c2f5ecaa714bfd67c8c05e37f29"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\MyComplaints.css": {
+    "mtime": 1796291312.4680655,
+    "seen": 1796295634.334164,
+    "ast_hash": "5c00fac92476ffef778f56babcaf667f",
+    "semantic_hash": "5c00fac92476ffef778f56babcaf667f"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\MyComplaints.jsx": {
+    "mtime": 1796291312.4680655,
+    "seen": 1796295634.334164,
+    "ast_hash": "971604da4a09d85e80d7ad8aa4da6724",
+    "semantic_hash": "971604da4a09d85e80d7ad8aa4da6724"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Submit.css": {
+    "mtime": 1796291312.4680655,
+    "seen": 1796295634.334164,
+    "ast_hash": "3720dbbd7699e747ff547fd79837d402",
+    "semantic_hash": "3720dbbd7699e747ff547fd79837d402"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Submit.jsx": {
+    "mtime": 1796291312.4690738,
+    "seen": 1796295634.334164,
+    "ast_hash": "5591f0c8e42337ed1c8be4e5eee98ad4",
+    "semantic_hash": "5591f0c8e42337ed1c8be4e5eee98ad4"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Track.css": {
+    "mtime": 1796291312.4700725,
+    "seen": 1796295634.334164,
+    "ast_hash": "0dd10a5bd8d4814e50d9992f2258010e",
+    "semantic_hash": "0dd10a5bd8d4814e50d9992f2258010e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\pages\\Track.jsx": {
+    "mtime": 1796291312.4700725,
+    "seen": 1796295634.334164,
+    "ast_hash": "90f1d96d8cffb3a70e395b9e03e0dea4",
+    "semantic_hash": "90f1d96d8cffb3a70e395b9e03e0dea4"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\src\\styles\\tokens.css": {
+    "mtime": 1796291312.4710715,
+    "seen": 1796295634.334164,
+    "ast_hash": "5a8bea8d25f8900a71ff0ae0b1b3d918",
+    "semantic_hash": "5a8bea8d25f8900a71ff0ae0b1b3d918"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\vite.config.js": {
+    "mtime": 1796291312.4720714,
+    "seen": 1796295634.334164,
+    "ast_hash": "3d6d6b1431c9fe1f64c1968afce894fb",
+    "semantic_hash": "3d6d6b1431c9fe1f64c1968afce894fb"
+  },
+  "D:\\Codings\\REA\\Hackathon\\.claude\\skills\\squad-coordination\\SKILL.md": {
+    "mtime": 1796291312.1086118,
+    "seen": 1796295634.334164,
+    "ast_hash": "9df52fe691acc9c6a58a496c2965706e",
+    "semantic_hash": "9df52fe691acc9c6a58a496c2965706e"
+  },
+  "D:\\Codings\\REA\\Hackathon\\README.md": {
+    "mtime": 1796291306.2422795,
+    "seen": 1796295634.334164,
+    "ast_hash": "fca23c17f45a0b6447cf2811b70be7cb",
+    "semantic_hash": "fca23c17f45a0b6447cf2811b70be7cb"
+  },
+  "D:\\Codings\\REA\\Hackathon\\backend\\requirements.txt": {
+    "mtime": 1796291312.1605186,
+    "seen": 1796295634.334164,
+    "ast_hash": "f9a1b72eeb6c1d0ef6d7978c0a1cdb10",
+    "semantic_hash": "f9a1b72eeb6c1d0ef6d7978c0a1cdb10"
+  },
+  "D:\\Codings\\REA\\Hackathon\\docs\\backend-architecture.md": {
+    "mtime": 1796291312.162518,
+    "seen": 1796295634.334164,
+    "ast_hash": "b2bb9ef8ed272b86433e4d05552d597f",
+    "semantic_hash": "b2bb9ef8ed272b86433e4d05552d597f"
+  },
+  "D:\\Codings\\REA\\Hackathon\\docs\\complaint-flow.md": {
+    "mtime": 1796291066.591277,
+    "seen": 1796295634.334164,
+    "ast_hash": "f99d03a1c4475393c2eac33dc6519e14",
+    "semantic_hash": "f99d03a1c4475393c2eac33dc6519e14"
+  },
+  "D:\\Codings\\REA\\Hackathon\\docs\\design.md": {
+    "mtime": 1796291312.1635222,
+    "seen": 1796295634.334164,
+    "ast_hash": "03c7d370440d89b576f7369f410804dd",
+    "semantic_hash": "03c7d370440d89b576f7369f410804dd"
+  },
+  "D:\\Codings\\REA\\Hackathon\\docs\\fault-tolerance.md": {
+    "mtime": 1796291312.1645186,
+    "seen": 1796295634.334164,
+    "ast_hash": "caf2622e880e802990a6a8883f36f4d7",
+    "semantic_hash": "caf2622e880e802990a6a8883f36f4d7"
+  },
+  "D:\\Codings\\REA\\Hackathon\\docs\\features.md": {
+    "mtime": 1796273420.8450942,
+    "seen": 1796295634.334164,
+    "ast_hash": "c438ea4b7af29e2e95d163597c693526",
+    "semantic_hash": "c438ea4b7af29e2e95d163597c693526"
+  },
+  "D:\\Codings\\REA\\Hackathon\\docs\\superpowers\\plans\\2026-12-03-cityvoice.md": {
+    "mtime": 1796273547.215674,
+    "seen": 1796295634.334164,
+    "ast_hash": "a3a28efb1136c2c4e9b456433b4b66e7",
+    "semantic_hash": "a3a28efb1136c2c4e9b456433b4b66e7"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\README.md": {
+    "mtime": 1796291312.1655216,
+    "seen": 1796295634.334164,
+    "ast_hash": "2e7344e9810cbd1b6fdb6aa7efe117e7",
+    "semantic_hash": "2e7344e9810cbd1b6fdb6aa7efe117e7"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\index.html": {
+    "mtime": 1796291312.1665213,
+    "seen": 1796295634.334164,
+    "ast_hash": "4e08841a7a6610ac8fd5b6510e2a69c7",
+    "semantic_hash": "4e08841a7a6610ac8fd5b6510e2a69c7"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\public\\favicon.svg": {
+    "mtime": 1796291312.1690314,
+    "seen": 1796295634.334164,
+    "ast_hash": "7e840862161341271697daa99a40d76b",
+    "semantic_hash": "7e840862161341271697daa99a40d76b"
+  },
+  "D:\\Codings\\REA\\Hackathon\\frontend\\public\\icons.svg": {
+    "mtime": 1796291312.1690314,
+    "seen": 1796295634.334164,
+    "ast_hash": "21c7473c592c67dc87223d49892c8f0a",
+    "semantic_hash": "21c7473c592c67dc87223d49892c8f0a"
+  }
+}
