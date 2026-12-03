@@ -1,0 +1,265 @@
+{
+  "home": {
+    "eyebrow": "Your city, heard",
+    "eyebrowSignedOut": "AI-routed civic complaints",
+    "greeting": "Vanakkam, {{name}}",
+    "signedInLead": "What needs fixing today? Describe it below and AI sends it to the right department.",
+    "tagline": "Report a civic issue in seconds",
+    "signedOutLead": "Write in Tamil or English. AI picks the topic, urgency and department, and you can track it to resolution.",
+    "stats": {
+      "title": "City stats",
+      "total": "Complaints",
+      "resolved": "Resolved",
+      "avgTriage": "AI triage",
+      "percent": "{{value}}%",
+      "seconds": "{{value}} s",
+      "minutes": "{{value}} min",
+      "none": "—"
+    },
+    "recent": {
+      "title": "Your complaints",
+      "seeAll": "See all",
+      "empty": "Nothing yet. Your reports will show up here.",
+      "error": "Couldn't load your complaints."
+    }
+  },
+  "report": {
+    "pageTitle": "Report an issue",
+    "pageLead": "One box: describe it, add where it is, and submit. Your draft is saved as you type.",
+    "description": {
+      "label": "What's wrong?",
+      "placeholder": "e.g. Sewage overflowing near the school gate on Jones Road for 3 days…",
+      "hint": "Write in Tamil or English. Say what, where and since when (at least {{min}} characters).",
+      "counter": "{{n}} / {{max}}"
+    },
+    "location": {
+      "label": "Where is it?",
+      "hint": "Type the street or area, use your location, pick it on a map, or paste a Google Maps link.",
+      "placeholder": "Street, landmark or area"
+    },
+    "photo": {
+      "toggle": "Add a photo link",
+      "label": "Photo link",
+      "placeholder": "https://…",
+      "hint": "A link to a photo you've already uploaded (Google Photos, Drive…)."
+    },
+    "submit": "Submit report",
+    "submitting": "Submitting…",
+    "autosaved": "Your draft is saved on this device as you type.",
+    "draftRestored": "We restored your unsent draft.",
+    "clearDraft": "Clear draft",
+    "signInToSubmit": "Sign in to submit. Your report is saved and goes through right after you sign in.",
+    "signInAgain": "Your session ended. Sign in again and your report goes through with nothing lost.",
+    "errors": {
+      "descriptionRequired": "Please describe the issue.",
+      "descriptionShort": "Please add a little more detail (at least {{min}} characters).",
+      "descriptionLong": "Please keep it under {{max}} characters.",
+      "locationRequired": "Please say where the issue is.",
+      "locationNameNeeded": "We have the pin. Please type the street or area name too.",
+      "locationShort": "The location needs at least {{min}} characters.",
+      "locationLong": "Please keep the location under {{max}} characters.",
+      "photoInvalid": "Enter a full link starting with http:// or https://, or leave it empty.",
+      "submitFailed": "Your report wasn't sent",
+      "keptDraft": "Everything you typed is still here. Submit again when you're ready."
+    }
+  },
+  "preview": {
+    "label": "AI preview",
+    "title": "AI preview",
+    "loading": "AI is reading your report…",
+    "fallbackHint": "The AI is busy right now. It will categorise your report right after you submit."
+  },
+  "triage": {
+    "category": "Topic",
+    "department": "Department",
+    "unknown": "Not categorised yet",
+    "pending": "AI triage pending",
+    "via": "via {{provider}}",
+    "routedTo": "Goes to {{department}}"
+  },
+  "location": {
+    "recent": "Recent:",
+    "useRecent": "Use {{place}}",
+    "removePin": "Remove the pin",
+    "source": {
+      "gps": "From your location",
+      "map": "Picked on the map",
+      "mapsLink": "From a Google Maps link",
+      "pinned": "Pinned"
+    },
+    "gps": {
+      "button": "Use my location",
+      "locating": "Finding you…",
+      "accuracy": "Accurate to about {{metres}} m.",
+      "accuracyLow": "Only accurate to about {{metres}} m. Check the place name, or pick it on the map.",
+      "denied": "Location permission is off. Allow it in your browser settings, or type the place instead.",
+      "unavailable": "We couldn't get your location. Try again outdoors, or type the place.",
+      "timeout": "Finding your location took too long. Try again, or type the place.",
+      "unsupported": "This browser can't share your location. Please type the place.",
+      "insecure": "Location only works over a secure (https) connection. Please type the place."
+    },
+    "map": {
+      "button": "Pick on map",
+      "title": "Pick the spot",
+      "hint": "Tap the map to drop a pin, then drag it to the exact place.",
+      "label": "Map. Tap to drop a pin.",
+      "pinLabel": "Complaint location pin (drag to move)",
+      "dropAtCentre": "Pin the centre",
+      "noPin": "No pin yet. Tap the map.",
+      "lookingUp": "Looking up the area…",
+      "noName": "Couldn't name this spot. You can type it after.",
+      "confirm": "Use this spot",
+      "searchLabel": "Search for a place",
+      "searchPlaceholder": "Search a street, area or landmark",
+      "searchButton": "Search",
+      "searching": "Searching…",
+      "searchTooShort": "Type at least {{min}} letters to search.",
+      "searchFailed": "Search isn't available right now. Drop the pin on the map instead.",
+      "noResults": "No places found. Try a nearby landmark or area name.",
+      "resultsLabel": "Search results",
+      "outsideTamilNadu": "Outside Tamil Nadu"
+    },
+    "link": {
+      "button": "Paste Maps link",
+      "reading": "Reading link…",
+      "inputLabel": "Google Maps link",
+      "placeholder": "Paste a Google Maps link",
+      "use": "Use link",
+      "close": "Close the link box",
+      "found": "Location found from the link.",
+      "outsideTamilNadu": "This spot looks outside Tamil Nadu. Double-check the link before submitting.",
+      "invalid": "We couldn't find a location in that Google Maps link. Try copying it again from the Share button in Maps.",
+      "notALink": "That doesn't look like a Google Maps link.",
+      "clipboardNotLink": "Your clipboard doesn't have a Maps link. Paste one here.",
+      "unavailable": "Couldn't read the link right now. Please type the place instead.",
+      "failed": "Something went wrong reading that link. Please try again."
+    },
+    "errors": {
+      "geocodingUnavailable": "We saved the spot but couldn't look up its name. Please type the street or area.",
+      "lookupFailed": "We saved the spot but couldn't name it. Please type the street or area.",
+      "rateLimited": "Lots of lookups right now. Try again shortly, or type the place."
+    }
+  },
+  "success": {
+    "title": "Report submitted",
+    "body": "Thank you. It's on its way to the right department.",
+    "ticketLabel": "Ticket ID",
+    "copyTicket": "Copy ticket ID {{ticketId}}",
+    "aiTitle": "AI triage",
+    "pendingHint": "AI is busy, so it will be categorised shortly. Track it to see the update.",
+    "track": "Track it",
+    "another": "Report another"
+  },
+  "share": {
+    "button": "Share",
+    "copied": "Link copied",
+    "create": "Create & copy link",
+    "copy": "Copy link",
+    "createHint": "Anyone with the link sees the status, not your details.",
+    "manualCopy": "Copy this link:",
+    "revoke": "Revoke link",
+    "revokeTitle": "Revoke the share link?",
+    "revokeBody": "Anyone with the old link will no longer see this complaint. You can create a new link later.",
+    "revokeConfirm": "Revoke"
+  },
+  "mine": {
+    "title": "My complaints",
+    "lead": "Everything you've reported, newest first.",
+    "newReport": "New report",
+    "filters": {
+      "label": "Filter by status",
+      "all": "All",
+      "open": "Open",
+      "resolved": "Resolved"
+    },
+    "search": {
+      "label": "Search your complaints",
+      "placeholder": "Search ticket, topic or place",
+      "clear": "Clear search",
+      "noResults": "Nothing matches “{{query}}”",
+      "noResultsHint": "Try a ticket ID like CV-1042, a topic or a street name."
+    },
+    "count_one": "{{n}} complaint",
+    "count_other": "{{n}} complaints",
+    "truncated": "showing the latest {{n}}",
+    "empty": {
+      "title": "No complaints yet",
+      "body": "Spotted a pothole, a broken light or overflowing drain? Report it in seconds.",
+      "filteredTitle": "Nothing here",
+      "filteredBody": "No complaints with this status. Try another filter, or report a new issue.",
+      "action": "Report an issue"
+    },
+    "error": "Couldn't load your complaints",
+    "signIn": {
+      "title": "Sign in to see your complaints",
+      "body": "One tap with Google. Then track every report you've made."
+    }
+  },
+  "detail": {
+    "eyebrow": "Complaint",
+    "backToMine": "My complaints",
+    "filed": "Filed {{relative}} · {{date}}",
+    "progress": "Progress",
+    "triage": "AI triage",
+    "pendingHint": "We check again every 15 seconds and update this automatically.",
+    "details": "Details",
+    "location": "Location",
+    "updated": "Last updated",
+    "photo": "Photo",
+    "viewPhoto": "View photo",
+    "none": "—",
+    "mapLabel": "Map of the complaint location",
+    "error": "Couldn't load this complaint",
+    "notFound": {
+      "title": "We couldn't find that complaint",
+      "body": "Check the ticket ID. You can only open complaints you reported yourself."
+    },
+    "signIn": {
+      "title": "Sign in to see this complaint",
+      "body": "Only the person who reported it can see the full details."
+    }
+  },
+  "timeline": {
+    "now": "Now",
+    "reached": "Reached",
+    "skipped": "Skipped",
+    "pending": "Not yet",
+    "srCurrent": "current status",
+    "srDone": "completed",
+    "reopened": "Resolved earlier and reopened on {{date}}.",
+    "copy": {
+      "new": "Received and triaged by AI",
+      "inProgress": "The department is working on it",
+      "resolved": "Marked as resolved"
+    }
+  },
+  "shared": {
+    "eyebrow": "Shared complaint",
+    "lead": "A read-only status page shared by the person who reported it.",
+    "facts": "Complaint summary",
+    "urgency": "Urgency",
+    "area": "Area",
+    "filed": "Filed on",
+    "error": "Couldn't load this page",
+    "cta": "Something broken near you?",
+    "ctaAction": "Report an issue",
+    "gone": {
+      "title": "This link is no longer available",
+      "body": "The person who shared it may have turned it off. Ask them for a new link.",
+      "action": "Go to CityVoice"
+    }
+  },
+  "me": {
+    "title": "Me",
+    "lead": "Your account and preferences.",
+    "preferences": "Preferences",
+    "theme": "Theme",
+    "themeFollowing": "Following your device (now {{theme}}).",
+    "themeFixed": "Your choice is saved on this device.",
+    "shortcuts": "Shortcuts",
+    "signIn": {
+      "title": "Sign in to CityVoice",
+      "body": "See your complaints and get updates. Language and theme work without signing in."
+    }
+  }
+}

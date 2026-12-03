@@ -10,10 +10,13 @@ export function isSafeNext(value) {
   return true
 }
 
-/** Where to send a user right after sign-in. */
+/**
+ * Where to send a user right after signing in on /login (spec §7.4):
+ * a safe `next` wins; otherwise admins go to /admin and citizens home.
+ */
 export function postLoginPath(user, next) {
   if (isSafeNext(next)) return next
-  return user?.role === 'admin' ? '/admin' : '/submit'
+  return user?.role === 'admin' ? '/admin' : '/'
 }
 
 export function loginPathFor(pathname, search = '') {

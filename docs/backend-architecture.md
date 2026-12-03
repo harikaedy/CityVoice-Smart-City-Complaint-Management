@@ -28,20 +28,30 @@ outbox/relay.py ─▶ outbox/handlers.py (AuditLogHandler, NotificationHandler,
 Errors: `AppError` subclasses map to `{detail, code}`. Examples are `NOT_FOUND`
 (404), `NOT_AUTHENTICATED` / `INVALID_GOOGLE_TOKEN` (401), `FORBIDDEN` (403),
 `AUTH_NOT_CONFIGURED` (503), `INVALID_STATUS_TRANSITION` / `VERSION_CONFLICT` /
-`IDEMPOTENCY_KEY_REUSED` (409), `INVALID_IDEMPOTENCY_KEY` (422),
-`DATABASE_UNAVAILABLE` (503) and `INTERNAL_ERROR` (500). Body validation errors
-(422) keep FastAPI's default body.
+`IDEMPOTENCY_KEY_REUSED` (409), `INVALID_IDEMPOTENCY_KEY` / `INVALID_MAPS_LINK`
+(422), `RATE_LIMITED` (429, with a `Retry-After` header),
+`GEOCODING_UNAVAILABLE` / `DATABASE_UNAVAILABLE` (503) and `INTERNAL_ERROR`
+(500). An `AppError` may carry response headers. Body validation errors (422)
+keep FastAPI's default body.
 
 ## Request flows
 
 **Create** (`POST /api/v1/complaints`):
 1. `ComplaintCreate` validates the body; an optional `Idempotency-Key` header
    is validated and, if it was seen before, answered from the original
-   (see [Idempotent submission](#idempotent-submission)).
+   (see [Idempotent submission](#idempotent-submission)). Optional fields:
+   `previewId`, `coordinates {lat, lng}` (range-checked) and `locationSource`
+   (`gps` | `map` | `maps_link` | `text`).
 2. `triage()` runs **outside** the transaction. It tries the configured AI
    providers in priority order within an 8 s budget, and records which one
    answered in `triage.provider` (see [AI triage providers](#ai-triage-providers)).
    If every provider fails, it falls back to General/Low with `source: "fallback"`.
+   With a reusable `previewId` the stored preview is used instead (see
+   [AI preview](#ai-preview)). The AI latency is stored as `triage.latencyMs`.
+   In parallel, when `coordinates` are given, the internal `areaName` is
+   resolved from the geocode cache or a best-effort reverse geocode
+   (`COMPLAINT_GEOCODE_TIMEOUT_SECONDS`, 2 s); on any failure it is null and
+   the complaint is filed anyway.
 3. `counters.next_sequence()` runs an atomic `$inc` **outside** the
    transaction, so this hot document never causes write conflicts. The
    resulting ticket is `CV-{n:04d}`, starting at CV-1016 (above the seed
@@ -140,8 +150,9 @@ relay ─▶ RetriageHandler
   never shows "AI triage pending" forever. (If the final delivery's worker
   crashes, the relay dead-letters the event without calling the handler, and
   the complaint stays pending until the event is replayed.)
-- `complaint.triage_requested` is audited like every event, but it does not
-  trigger the notification handler.
+- `complaint.triage_requested` is audited like every event. The notification
+  handler runs after the re-triage handler and tells the owner once the AI
+  result has landed (see [Notifications](#notifications)).
 
 ## Idempotent submission
 
@@ -209,7 +220,7 @@ GIS button ─▶ ID token ─▶ POST /api/v1/auth/google {credential}
 | `POST /auth/dev-login {email, name?}` | User + cookie when `AUTH_DEV_LOGIN=true`, otherwise 404 (looks like no route) |
 | `GET /auth/me` | User · 401 `NOT_AUTHENTICATED` |
 | `POST /auth/logout` | 204, deletes the cookie with the same attributes |
-| `GET /me/complaints?limit&offset` | Page of the caller's complaints, newest first |
+| `GET /me/complaints?status&limit&offset` | Page of the caller's complaints, newest first. `status` is a status or `Open` (New + In Progress) |
 
 User = `{id, email, name, picture, role}`; `id` is the `users._id` as a string.
 
@@ -238,6 +249,10 @@ in as the existing user.
 | `GET /me/complaints` | 401 | own | own |
 | `GET /complaints/{id}` | 401 | own; others 404 | all |
 | `GET /complaints`, `PATCH /complaints/{id}`, `GET /stats` | 401 | 403 | yes |
+| `POST`/`DELETE /complaints/{id}/share` | 401 | own; others 404 | own; others 404 |
+| `GET /notifications…`, `POST /notifications/…` | 401 | own | own |
+| `POST /triage/preview`, `/geo/*` | rate limited | rate limited | rate limited |
+| `GET /share/{token}`, `GET /stats/public` | public | public | public |
 | `/health`, `/api/v1/health/ready`, `/auth/config` | public | public | public |
 
 - The owner-or-admin check lives in `ComplaintService.get`, not in the route.
@@ -264,6 +279,168 @@ subrequests. CORS keeps `allow_credentials=True` for the configured origins.
 lower-cased), `SESSION_SECRET`, `SESSION_TTL_HOURS=8`,
 `SESSION_COOKIE_NAME=cv_session`, `COOKIE_SECURE=false` (set it to true behind
 HTTPS) and `AUTH_DEV_LOGIN=false` (demo only, never in a real deployment).
+
+## Device cookie & rate limits
+
+Spec: UI revamp §10. The AI preview and the geo helpers work **without
+sign-in**, and behind the Vite proxy / dev tunnel every request has the same
+IP, so limits are counted **per device**, not per IP.
+
+- **`cv_did`** (`core/device.py` middleware): a random 128-bit URL-safe id,
+  set when missing or malformed. `HttpOnly; SameSite=Lax; Path=/;
+  Max-Age=1 year; Secure=COOKIE_SECURE`. The same request already counts
+  against the new id (`request.state.device_id`). It identifies a browser for
+  rate limiting only.
+- **`RateLimiter`** (`services/rate_limiter.py`): fixed windows, with counters in
+  Mongo `rate_limits` (`{_id: "bucket:scope:id:windowSeconds:index", count,
+  expiresAt}`), one atomic `$inc` upsert each, and a TTL on `expiresAt`. So
+  limits hold across API processes. Each request is counted per **device**,
+  per **user** when signed in, then against a **global** ceiling.
+- A refused request is **not counted**: its increments are rolled back. A
+  device hammering past its per-minute limit doesn't burn its daily
+  allowance, and a blocked device can't drain the global quota.
+- Over a limit: `429 RATE_LIMITED` with `Retry-After` (seconds to the end of
+  the window). CORS exposes `Retry-After`.
+
+| Bucket | Endpoints | Per device / user | Global |
+|---|---|---|---|
+| `preview` | `POST /triage/preview` (AI calls only, see below) | 10/min, 100/day | 600/day |
+| `geo` | `GET /geo/reverse`, `POST /geo/parse-maps-link` | 30/min, 300/day | 5000/day |
+
+All of these are settings (`RATE_LIMIT_*`, `RATE_LIMIT_ENABLED`); see `.env.example`.
+
+## AI preview
+
+`POST /triage/preview {description}` (20–2000 chars, no sign-in) →
+`{previewId, category, department, urgency, summary, provider, source}`.
+
+```
+hash = sha256(stripped description)
+unexpired AI preview with this hash? ─▶ return it  (no AI call, not rate limited)
+else rate limit (preview bucket) ─▶ triage() ─▶ store triage_previews
+     {previewId (128-bit), descriptionHash, triage{…, latencyMs}, createdAt}
+```
+
+- Previews live `TRIAGE_PREVIEW_TTL_MINUTES` (15). The TTL monitor is lazy, so
+  every read also filters on `createdAt`.
+- Only `source: "ai"` previews are ever reused; a fallback preview is shown
+  but the next request tries the AI again.
+- **`POST /complaints` + `previewId`** reuses the stored triage only when the
+  preview exists, is unexpired, is an AI result and its `descriptionHash`
+  matches the submitted (stripped) description. Otherwise it triages as
+  normal. The client never sends triage results, so they can't be forged.
+  The complaint keeps the preview's `latencyMs`.
+
+## Geocoding & Google Maps links
+
+- **`GET /geo/reverse?lat&lng`** → `{lat, lng, areaName, displayName}`. It
+  uses `NominatimClient` (`services/geo_service.py`):
+  `GET …/reverse?format=jsonv2&zoom=16&addressdetails=1&accept-language=en`
+  through httpx with `User-Agent: CityVoice/1.0` (no personal or contact
+  data).
+  - **One instance per process** spaces calls at least
+    `NOMINATIM_MIN_INTERVAL_SECONDS` (1 s) apart. Slots are reserved
+    synchronously, so concurrent requests queue.
+  - Answers are cached in `geocode_cache`, keyed by coordinates rounded to 4
+    decimals, for 30 days. Failures are not cached.
+  - `areaName` = "Locality, City" from `suburb | neighbourhood |
+    city_district` + `city | town | village`. With no address, both names
+    fall back to `"lat, lng"`.
+  - A Nominatim outage gives 503 `GEOCODING_UNAVAILABLE`.
+- **`POST /geo/parse-maps-link {url}`** → `{lat, lng, areaName, displayName,
+  outsideTamilNadu}` (`services/maps_link.py`).
+  - **Formats:** `!3d…!4d…` (place data, tried first), then the
+    `q`/`query`/`ll`/`daddr`/`destination` params (`"lat,lng"`, optional
+    `loc:`), then `@lat,lng`. A missing scheme is accepted.
+    `consent.google.com?continue=` is unwrapped.
+  - **Short links** (`maps.app.goo.gl/…`, `goo.gl/maps/…`): redirects are
+    followed **manually**, at most 5 hops within 3 s in total, without
+    reading bodies. Every URL in the chain must be http(s) on a Google host
+    (`goo.gl`, `maps.app.goo.gl`, `google.<tld>` and its subdomains), on the
+    default port and without credentials. Anything else is refused before
+    it is fetched.
+  - A pasted full Google URL is **never fetched**; only short-link chains
+    are.
+  - No coordinates found → 422 `INVALID_MAPS_LINK`.
+  - `outsideTamilNadu` is a bounding-box check (8.0–13.6 N, 76.2–80.4 E): a
+    soft warning, not an error.
+  - If the geocoder is down, the coordinates are still returned, named
+    `"lat, lng"`.
+- **Complaints** store `coordinates`, `locationSource` (both returned; null
+  for old documents) and the internal `areaName` (not in `ComplaintRead`;
+  shown only on the share view).
+
+## Notifications
+
+In-app notifications for the bell. The outbox `NotificationHandler` creates
+them (it replaced the old logging stub) in `notifications`:
+`{userId, type, ticketId, titleKey, params, readAt, createdAt, eventId}`.
+
+| Event | Recipient | `type` / `titleKey` / `params` |
+|---|---|---|
+| `complaint.status_changed` | owner | `status_changed` / `notif.statusChanged` / `{ticketId, status}` |
+| `complaint.triage_requested`, after a **successful** re-triage | owner | `retriaged` / `notif.retriaged` / `{ticketId, category}` |
+| `complaint.created` with urgency **Critical** | every admin | `new_critical` / `notif.newCritical` / `{ticketId, category}` |
+
+- **Re-triage:** the handler is registered after `RetriageHandler` on
+  `complaint.triage_requested`. It reads the complaint and notifies only when
+  `triage.pending` is false and the source is `ai`. A re-triage that is still
+  failing raises, so no notification is created; giving up keeps the
+  fallback, so none is created then either.
+- **Idempotent:** an upsert on the unique `(eventId, userId)` index means
+  redeliveries never notify twice. Seed complaints have no owner and notify
+  nobody.
+- **TTL:** 90 days (`NOTIFICATION_TTL_DAYS`). `titleKey` + `params` are
+  translated by the frontend.
+- **Endpoints** (signed in, always scoped to the caller):
+
+  | Endpoint | Result |
+  |---|---|
+  | `GET /notifications?limit` (1–50, default 20) | `{items: [{id, type, ticketId, titleKey, params, readAt, createdAt}]}`, unread first, then newest |
+  | `GET /notifications/unread-count` | `{count}` |
+  | `POST /notifications/{id}/read` | 204. Someone else's id, or an unknown one, gives 404 |
+  | `POST /notifications/read-all` | 204 |
+
+## Share links
+
+- **`POST /complaints/{ticketId}/share`** → `{token, createdAt}`. **Owner
+  only:** everyone else, admins included, gets the same 404 as a missing
+  ticket. It returns the active link if there is one (an atomic upsert on
+  `{ticketId, revoked: false}`), otherwise a new 128-bit URL-safe token.
+- **`DELETE /complaints/{ticketId}/share`** → 204. Marks the link
+  `revoked: true` (kept, so the token stays dead). The next POST issues a
+  new token.
+- **`GET /share/{token}`** (public) returns **exactly** `{ticketId, category,
+  department, urgency, status, statusHistory, areaName, createdAt}`. It is
+  built field by field, never from the full document. An unknown or revoked
+  token gives 404. It never includes the description, the AI summary, the
+  owner, the photo, the free-text location or the coordinates.
+
+## Public stats, search & sort
+
+- **`GET /stats/public`** (public) → `{total, resolvedPercent,
+  avgTriageSeconds}`.
+  - One `$facet` aggregation; `avgTriageSeconds` averages `triage.latencyMs`
+    over AI-triaged complaints (null if none).
+  - It is cached in process memory for 60 s (`PUBLIC_STATS_CACHE_SECONDS`).
+  - It returns no complaint content.
+- **Admin `GET /complaints`** gains:
+  - `q` (≤ 100 chars) matches:
+    - the ticket ID by prefix, case-insensitive (an anchored regex on the
+      upper-cased ID, so it uses `uniq_ticketId`; bare digits mean
+      `CV-<digits>`), **or**
+    - case-insensitive literal text in `aiSummary` or `location`.
+
+    The input is always `re.escape`d. There is no text index, because Tamil
+    tokenisation is poor.
+  - `sort`: `newest` (default) or `oldest`. `urgency` gives Critical > High >
+    Low, then newest; it uses an aggregation with a computed `$cond` rank.
+- **`GET /me/complaints?status=`** takes `New`, `In Progress`, `Resolved` or
+  `Open` (= New + In Progress).
+
+**Seed:** the 15 seed complaints carry their real Chennai coordinates, an
+`areaName`, `locationSource: "map"` and a plausible `triage.latencyMs`, so
+maps and the public stats work in the demo.
 
 ## Outbox flow
 
@@ -308,6 +485,12 @@ relay: claim (lease) ─▶ handlers ─▶ processed      (TTL purge after 7 da
   - `complaints` (auth): `(ownerId, createdAt desc)` for "my complaints".
   - `users`: unique `googleSub`; unique `email`.
   - `idempotency_keys`: unique `(ownerId, key)`; TTL on `createdAt` (`IDEMPOTENCY_TTL_HOURS`).
+  - `rate_limits`: keyed by `_id`; TTL on `expiresAt` (end of the window).
+  - `triage_previews`: unique `previewId`; `(descriptionHash, createdAt desc)`; TTL on `createdAt` (`TRIAGE_PREVIEW_TTL_MINUTES`).
+  - `geocode_cache`: keyed by `_id` (rounded `"lat,lng"`); TTL on `createdAt` (`GEOCODE_CACHE_TTL_DAYS`).
+  - `notifications`: unique `(eventId, userId)`; `(userId, readAt, createdAt desc)`; TTL on `createdAt` (`NOTIFICATION_TTL_DAYS`).
+  - `share_links`: unique `token`; `(ticketId, revoked)`.
+  - Settings-driven TTLs are updated in place with `collMod` when the setting changes.
 - **Hot spots avoided.** The ticket counter is one atomic op outside
   transactions. Stats use a single `$facet` aggregation. Transactions stay
   short: no network calls run inside them.
@@ -333,9 +516,10 @@ detection) is retried on the next readiness probe.
 - **Fully async triage.** Deferred re-triage already exists for fallbacks.
   Skipping the request-path call entirely (always fallback, then re-triage)
   would remove the 1–2 s model latency from submission.
-- **Notifications.** Replace the `NotificationHandler` body with SMS,
-  WhatsApp or email adapters (Twilio, Gupshup, SES). Retry and dead-lettering
-  come free from the relay.
+- **More notification channels.** Add SMS, WhatsApp or email adapters
+  (Twilio, Gupshup, SES) as further handlers next to the in-app
+  `NotificationHandler`, using `eventId` as the provider idempotency key.
+  Retry and dead-lettering come free from the relay.
 - **Broker publisher swap.** Add a `KafkaPublisher` or `RabbitPublisher`
   handler that forwards each event (key = `aggregateId` for per-complaint
   ordering). The outbox remains the source of truth, so the transactional

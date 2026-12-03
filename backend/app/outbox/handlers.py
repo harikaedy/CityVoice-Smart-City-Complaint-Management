@@ -13,14 +13,22 @@ from typing import Protocol
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.clock import Clock, utcnow
-from app.domain.enums import EventType
+from app.domain.enums import EventType, NotificationType, Role, Urgency
 from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.complaint_repository import ComplaintRepository
+from app.repositories.notification_repository import NotificationRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.events import (
     ComplaintCreatedPayload,
     ComplaintStatusChangedPayload,
     ComplaintTriageRequestedPayload,
     OutboxEvent,
+)
+from app.schemas.notification import (
+    TITLE_NEW_CRITICAL,
+    TITLE_RETRIAGED,
+    TITLE_STATUS_CHANGED,
+    NotificationDocument,
 )
 from app.services.triage_service import Triage, triage
 
@@ -72,39 +80,111 @@ class AuditLogHandler:
 
 
 class NotificationHandler:
-    """Stub for citizen/department notifications (SMS / WhatsApp / email).
+    """Creates in-app notifications (the bell) from domain events.
 
-    Today it emits a structured log line; a real channel adapter replaces the
-    body without touching the relay. Real providers should pass `eventId` as
-    their idempotency key.
+    * `complaint.status_changed` -> the owner: `notif.statusChanged {ticketId, status}`.
+    * `complaint.triage_requested`, once the re-triage has succeeded -> the
+      owner: `notif.retriaged {ticketId, category}`. Registered after
+      `RetriageHandler`, so it runs only when that handler didn't raise, and
+      it reads the complaint to see whether the AI result landed.
+    * `complaint.created` with urgency Critical -> every admin:
+      `notif.newCritical {ticketId, category}`.
+
+    Idempotent: each notification is upserted on the unique `(eventId, userId)`
+    index, so a redelivered event never notifies twice. Complaints without an
+    owner (seed data) notify nobody. Logs carry ids only.
     """
 
     name = "notification"
 
+    def __init__(
+        self,
+        *,
+        complaints: ComplaintRepository,
+        users: UserRepository,
+        notifications: NotificationRepository,
+        clock: Clock = utcnow,
+    ) -> None:
+        self._complaints = complaints
+        self._users = users
+        self._notifications = notifications
+        self._clock = clock
+
     async def handle(self, event: OutboxEvent) -> None:
         payload = event.parsed_payload()
         if isinstance(payload, ComplaintCreatedPayload):
-            message = (
-                f"Complaint {payload.ticket_id} registered and routed to "
-                f"{payload.department} ({payload.urgency})."
+            if payload.urgency != Urgency.CRITICAL:
+                return
+            admins = await self._users.list_ids_by_role(Role.ADMIN)
+            await self._notify(
+                event,
+                admins,
+                NotificationType.NEW_CRITICAL,
+                TITLE_NEW_CRITICAL,
+                payload.ticket_id,
+                {"ticketId": payload.ticket_id, "category": payload.category},
             )
-            audience = payload.department
         elif isinstance(payload, ComplaintStatusChangedPayload):
-            message = (
-                f"Complaint {payload.ticket_id} moved from {payload.from_status} "
-                f"to {payload.to_status}."
+            complaint = await self._complaints.get_by_ticket_id(payload.ticket_id)
+            if complaint is None or complaint.owner_id is None:
+                return
+            await self._notify(
+                event,
+                [complaint.owner_id],
+                NotificationType.STATUS_CHANGED,
+                TITLE_STATUS_CHANGED,
+                payload.ticket_id,
+                {"ticketId": payload.ticket_id, "status": str(payload.to_status)},
             )
-            audience = "citizen"
-        else:  # pragma: no cover - registry only routes known types here
-            return
+        elif isinstance(payload, ComplaintTriageRequestedPayload):
+            complaint = await self._complaints.get_by_ticket_id(payload.ticket_id)
+            if (
+                complaint is None
+                or complaint.owner_id is None
+                or complaint.triage.pending
+                or complaint.triage.source != "ai"
+            ):
+                return  # still pending, or gave up and kept the fallback
+            await self._notify(
+                event,
+                [complaint.owner_id],
+                NotificationType.RETRIAGED,
+                TITLE_RETRIAGED,
+                payload.ticket_id,
+                {"ticketId": payload.ticket_id, "category": complaint.category},
+            )
+
+    async def _notify(
+        self,
+        event: OutboxEvent,
+        user_ids: list[str],
+        notification_type: NotificationType,
+        title_key: str,
+        ticket_id: str,
+        params: dict[str, str],
+    ) -> None:
+        now = self._clock()
+        created = 0
+        for user_id in user_ids:
+            if await self._notifications.create_once(
+                NotificationDocument(
+                    user_id=user_id,
+                    type=notification_type,
+                    ticket_id=ticket_id,
+                    title_key=title_key,
+                    params=params,
+                    created_at=now,
+                    event_id=event.event_id,
+                )
+            ):
+                created += 1
         logger.info(
-            "notification queued event_id=%s type=%s ticket_id=%s audience=%s "
-            "channel=log message=%r",
+            "notifications created event_id=%s type=%s ticket_id=%s recipients=%d new=%d",
             event.event_id,
-            event.type,
-            event.aggregate_id,
-            audience,
-            message,
+            notification_type,
+            ticket_id,
+            len(user_ids),
+            created,
         )
 
 
@@ -194,13 +274,19 @@ def build_default_registry(
     db: AsyncIOMotorDatabase, *, triage_fn: TriageFn = triage
 ) -> HandlerRegistry:
     registry = HandlerRegistry()
+    complaints = ComplaintRepository(db)
     audit = AuditLogHandler(AuditLogRepository(db))
-    notify = NotificationHandler()
-    retriage = RetriageHandler(ComplaintRepository(db), triage_fn=triage_fn)
+    notify = NotificationHandler(
+        complaints=complaints,
+        users=UserRepository(db),
+        notifications=NotificationRepository(db),
+    )
+    retriage = RetriageHandler(complaints, triage_fn=triage_fn)
     for event_type in EventType:
         registry.register(event_type, audit)
-    # Citizen/department notifications only for user-visible changes.
     registry.register(EventType.COMPLAINT_CREATED, notify)
     registry.register(EventType.COMPLAINT_STATUS_CHANGED, notify)
     registry.register(EventType.COMPLAINT_TRIAGE_REQUESTED, retriage)
+    # After the re-triage: notifies the owner once the AI result has landed.
+    registry.register(EventType.COMPLAINT_TRIAGE_REQUESTED, notify)
     return registry

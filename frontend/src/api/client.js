@@ -1,13 +1,14 @@
 // Contract file — coordinator-owned. Workers consume, never edit.
-// Backend API is versioned; Vite proxies /api -> http://localhost:8000, so the
-// httpOnly session cookie is same-origin and sent automatically.
+// Backend API is versioned; Vite proxies /api -> the FastAPI backend, so the
+// httpOnly session cookie (and the cv_did device cookie) are same-origin.
 const BASE = '/api/v1'
 
 async function request(path, options = {}) {
+  const { headers, ...rest } = options
   const res = await fetch(`${BASE}${path}`, {
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    ...rest,
   })
 
   if (!res.ok) {
@@ -21,8 +22,10 @@ async function request(path, options = {}) {
       // non-JSON error body — keep statusText
     }
     const err = new Error(detail || 'Request failed')
-    err.status = res.status // 401 = not signed in, 403 = not allowed (e.g. not admin)
+    err.status = res.status // 401 not signed in · 403 not allowed · 429 rate limited
     err.code = code
+    const retryAfter = res.headers.get('Retry-After')
+    if (retryAfter) err.retryAfter = Number(retryAfter)
     throw err
   }
 
@@ -34,18 +37,15 @@ async function request(path, options = {}) {
  * Complaint shape:
  * { ticketId, description, location, photoUrl, category, department, urgency,
  *   aiSummary, status, statusHistory: [{status, at}], createdAt, updatedAt,
+ *   coordinates: {lat, lng} | null,
+ *   locationSource: 'gps' | 'map' | 'maps_link' | 'text' | null,
  *   triage: { source: 'ai' | 'fallback', provider: string | null, pending: boolean,
- *             attempts: number, updatedAt } }
+ *             attempts: number, updatedAt, latencyMs: number | null } }
  *
- * triage.provider -> which AI answered ('groq', 'gemini', 'mistral', ...); null
- *                    for fallback results and complaints created before it existed.
- * triage.pending === true  -> AI was unavailable; the complaint is saved with a
- *                             fallback category and will be re-triaged automatically.
- * triage.source === 'fallback' && !pending -> AI gave up; category is the fallback.
+ * triage.provider -> which AI answered ('groq', 'gemini', 'mistral', ...); null for fallback.
+ * triage.pending  -> AI was unavailable; re-triaged automatically later.
  *
- * User shape:
- * { id, email, name, picture, role: 'citizen' | 'admin' }
- *
+ * User shape: { id, email, name, picture, role: 'citizen' | 'admin' }
  * Page shape: { items, total, limit, offset }
  */
 
@@ -67,40 +67,129 @@ export const getMe = () => request('/auth/me')
 
 export const logout = () => request('/auth/logout', { method: 'POST' })
 
+// ---------- AI preview (no sign-in needed; rate limited per device) ----------
+
+/**
+ * Preview the AI triage before submitting. Needs >= 20 characters.
+ * Throws err.status 429 (err.retryAfter seconds) when rate limited — just hide the preview.
+ * @param {string} description
+ * @returns {Promise<{previewId: string, category: string, department: string,
+ *   urgency: 'Critical'|'High'|'Low', summary: string, provider: string | null,
+ *   source: 'ai' | 'fallback'}>}
+ */
+export const previewTriage = (description) =>
+  request('/triage/preview', { method: 'POST', body: JSON.stringify({ description }) })
+
+// ---------- Location (no sign-in needed; rate limited per device) ----------
+
+/**
+ * areaName/displayName are always strings (fall back to "lat, lng" when there is no address).
+ * Throws err.status 503 / err.code 'GEOCODING_UNAVAILABLE' when the geocoder is down —
+ * keep the coordinates and let the user type the place name.
+ * @returns {Promise<{lat: number, lng: number, areaName: string, displayName: string}>}
+ */
+export const reverseGeocode = (lat, lng) => request(`/geo/reverse${toQuery({ lat, lng })}`)
+
+/**
+ * Find places by name (India, Tamil Nadu first). Search on submit only — Nominatim's
+ * usage policy forbids search-as-you-type. q: 3–200 chars. Empty `items` = no match.
+ * Errors: 429 RATE_LIMITED, 503 GEOCODING_UNAVAILABLE.
+ * @param {string} q @param {{lang?: 'en'|'ta'}} [opts]
+ * @returns {Promise<{items: Array<{lat: number, lng: number, areaName: string,
+ *   displayName: string, outsideTamilNadu: boolean}>}>}
+ */
+export const searchPlaces = (q, { lang = 'en' } = {}) => request(`/geo/search${toQuery({ q, lang })}`)
+
+/**
+ * Extract coordinates from a Google Maps link (full URLs and maps.app.goo.gl / goo.gl/maps
+ * short links). Throws err.code 'INVALID_MAPS_LINK' (422) when no coordinates can be found.
+ * @returns {Promise<{lat: number, lng: number, areaName: string, displayName: string,
+ *   outsideTamilNadu: boolean}>}
+ */
+export const parseMapsLink = (url) =>
+  request('/geo/parse-maps-link', { method: 'POST', body: JSON.stringify({ url }) })
+
 // ---------- Complaints (citizen) ----------
 
 /**
- * Requires sign-in.
- * Pass the SAME idempotencyKey when retrying the same submission (e.g. after a
- * network error): the server then returns the original complaint instead of
- * creating a duplicate. Reusing a key with a different body -> 409
- * IDEMPOTENCY_KEY_REUSED.
- * @param {{description: string, location: string, photoUrl?: string}} body
+ * Requires sign-in. Pass the SAME idempotencyKey when retrying the same submission.
+ * Reusing a key with a different body -> 409 IDEMPOTENCY_KEY_REUSED.
+ * `previewId` lets the server reuse a stored AI preview (only if the description matches).
+ * @param {{description: string, location: string, photoUrl?: string, previewId?: string,
+ *   coordinates?: {lat: number, lng: number}, locationSource?: 'gps'|'map'|'maps_link'|'text'}} body
  * @param {{idempotencyKey?: string}} [opts]
  */
 export const createComplaint = (body, { idempotencyKey } = {}) =>
   request('/complaints', {
     method: 'POST',
     body: JSON.stringify(body),
-    headers: {
-      'Content-Type': 'application/json',
-      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-    },
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
   })
 
 /** Owner or admin only; anyone else gets 404. @param {string} ticketId */
 export const getComplaint = (ticketId) =>
   request(`/complaints/${encodeURIComponent(ticketId)}`)
 
-/** The signed-in user's own complaints, newest first. */
-export const listMyComplaints = ({ limit, offset } = {}) =>
-  request(`/me/complaints${toQuery({ limit, offset })}`)
+/**
+ * The signed-in user's own complaints, newest first.
+ * status: 'New' | 'In Progress' | 'Resolved' | 'Open' ('Open' = New + In Progress).
+ * @param {{status?: string, limit?: number, offset?: number}} [opts]
+ */
+export const listMyComplaints = ({ status, limit, offset } = {}) =>
+  request(`/me/complaints${toQuery({ status, limit, offset })}`)
+
+// ---------- Share links ----------
+
+/** Owner only (others get 404). Creates, or returns the existing active, share link (200 either way). Public URL: `${origin}/s/${token}`. @returns {Promise<{token: string, createdAt: string}>} */
+export const createShareLink = (ticketId) =>
+  request(`/complaints/${encodeURIComponent(ticketId)}/share`, { method: 'POST' })
+
+/** Owner only. Revokes the share link (old URL stops working). */
+export const revokeShareLink = (ticketId) =>
+  request(`/complaints/${encodeURIComponent(ticketId)}/share`, { method: 'DELETE' })
+
+/**
+ * Public, no sign-in. 404 when the token is unknown or revoked.
+ * @returns {Promise<{ticketId, category, department, urgency, status,
+ *   statusHistory: [{status, at}], areaName: string | null, createdAt}>}
+ *   — never description, summary, owner, photo or coordinates.
+ */
+export const getSharedComplaint = (token) => request(`/share/${encodeURIComponent(token)}`)
+
+// ---------- Notifications (signed in) ----------
+
+/**
+ * type: 'status_changed' | 'retriaged' | 'new_critical'
+ * titleKey: 'notif.statusChanged' {ticketId, status} | 'notif.retriaged' {ticketId, category}
+ *           | 'notif.newCritical' {ticketId, category}   (params values are strings)
+ * @returns {Promise<{items: Array<{id: string, type: string, ticketId: string | null,
+ *   titleKey: string, params: Record<string, string>, readAt: string | null,
+ *   createdAt: string}>}>}  unread first, then newest
+ */
+export const listNotifications = ({ limit = 20 } = {}) =>
+  request(`/notifications${toQuery({ limit })}`)
+
+/** @returns {Promise<{count: number}>} */
+export const getUnreadCount = () => request('/notifications/unread-count')
+
+export const markNotificationRead = (id) =>
+  request(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' })
+
+export const markAllNotificationsRead = () =>
+  request('/notifications/read-all', { method: 'POST' })
+
+// ---------- Public stats (no sign-in) ----------
+
+/** @returns {Promise<{total: number, resolvedPercent: number, avgTriageSeconds: number | null}>} */
+export const getPublicStats = () => request('/stats/public')
 
 // ---------- Admin ----------
 
 /**
  * Admin only (403 for citizens).
- * @param {{status?: string, urgency?: string, category?: string, limit?: number, offset?: number}} filters
+ * `q` matches ticket ID (exact/prefix) or AI summary / location text.
+ * @param {{status?: string, urgency?: string, category?: string, q?: string,
+ *   sort?: 'newest'|'oldest'|'urgency', limit?: number, offset?: number}} filters
  */
 export const listComplaints = (filters = {}) => request(`/complaints${toQuery(filters)}`)
 
@@ -110,12 +199,15 @@ export const getStats = () => request('/stats')
 /**
  * Admin only. Throws err.status 409 / err.code 'INVALID_STATUS_TRANSITION' when
  * the move is not allowed (see STATUS_TRANSITIONS in constants.js).
+ * Pass { keepalive: true } when flushing a delayed-commit change on `pagehide`.
  * @param {string} ticketId @param {'New'|'In Progress'|'Resolved'} status
+ * @param {{keepalive?: boolean}} [opts]
  */
-export const updateStatus = (ticketId, status) =>
+export const updateStatus = (ticketId, status, { keepalive = false } = {}) =>
   request(`/complaints/${encodeURIComponent(ticketId)}`, {
     method: 'PATCH',
     body: JSON.stringify({ status }),
+    keepalive,
   })
 
 function toQuery(params) {

@@ -1,18 +1,61 @@
 """Persistence for the `complaints` collection."""
 
+import re
 from datetime import datetime
 from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorCollection, AsyncIOMotorDatabase
-from pymongo import DESCENDING, ReturnDocument
+from pymongo import ASCENDING, DESCENDING, ReturnDocument
 
 from app.core.database import COMPLAINTS
-from app.domain.enums import ComplaintStatus, Urgency
+from app.domain.enums import ComplaintSort, ComplaintStatus, Urgency
 from app.repositories.base import Document, MongoSession, without_id
 from app.schemas.complaint import ComplaintDocument, ComplaintFilters
-from app.schemas.stats import ComplaintCounts
+from app.schemas.stats import ComplaintCounts, PublicCounts
 
 _NEWEST_FIRST = [("createdAt", DESCENDING)]
+_OLDEST_FIRST = [("createdAt", ASCENDING)]
+_URGENCY_RANK_FIELD = "_urgencyRank"
+# Critical > High > Low; anything unexpected sorts last.
+_URGENCY_RANK = {
+    "$cond": [
+        {"$eq": ["$urgency", str(Urgency.CRITICAL)]},
+        0,
+        {
+            "$cond": [
+                {"$eq": ["$urgency", str(Urgency.HIGH)]},
+                1,
+                {"$cond": [{"$eq": ["$urgency", str(Urgency.LOW)]}, 2, 3]},
+            ]
+        },
+    ]
+}
+_TICKET_DIGITS = re.compile(r"^\d+$")
+
+
+def _search_clause(q: str) -> Document:
+    """Ticket ID prefix (case-insensitive; bare digits mean `CV-<digits>`), or a
+    case-insensitive literal match in the AI summary or the location.
+
+    The text is regex-escaped, so user input can never act as a pattern. No
+    text index: Tamil tokenisation is poor, and the data set is small.
+    """
+    ticket_prefix = f"CV-{q}" if _TICKET_DIGITS.match(q) else q.upper()
+    text = re.escape(q)
+    return {
+        "$or": [
+            # Anchored and case-sensitive against upper-case IDs: uses uniq_ticketId.
+            {"ticketId": {"$regex": "^" + re.escape(ticket_prefix)}},
+            {"aiSummary": {"$regex": text, "$options": "i"}},
+            {"location": {"$regex": text, "$options": "i"}},
+        ]
+    }
+
+
+def _status_clause(statuses: list[ComplaintStatus]) -> Any:
+    if len(statuses) == 1:
+        return str(statuses[0])
+    return {"$in": [str(status) for status in statuses]}
 
 
 class ComplaintRepository:
@@ -28,6 +71,15 @@ class ComplaintRepository:
             query["urgency"] = str(filters.urgency)
         if filters.category is not None:
             query["category"] = filters.category
+        if filters.q:
+            query.update(_search_clause(filters.q))
+        return query
+
+    @staticmethod
+    def _owner_query(owner_id: str, statuses: list[ComplaintStatus] | None) -> Document:
+        query: Document = {"ownerId": owner_id}
+        if statuses:
+            query["status"] = _status_clause(statuses)
         return query
 
     @staticmethod
@@ -64,12 +116,23 @@ class ComplaintRepository:
         offset: int,
         session: MongoSession = None,
     ) -> list[ComplaintDocument]:
-        """One page of complaints matching `filters`, newest first."""
+        """One page of complaints matching `filters`, in `filters.sort` order."""
+        query = self._query(filters)
+        if filters.sort == ComplaintSort.URGENCY:
+            # A custom order needs a computed rank, hence an aggregation.
+            pipeline: list[Document] = [
+                {"$match": query},
+                {"$addFields": {_URGENCY_RANK_FIELD: _URGENCY_RANK}},
+                {"$sort": {_URGENCY_RANK_FIELD: 1, "createdAt": -1}},
+                {"$skip": offset},
+                {"$limit": limit},
+                {"$project": {_URGENCY_RANK_FIELD: 0}},
+            ]
+            docs = await self._collection.aggregate(pipeline, session=session).to_list(length=limit)
+            return [self._to_model(doc) for doc in docs]
+        order = _OLDEST_FIRST if filters.sort == ComplaintSort.OLDEST else _NEWEST_FIRST
         cursor = (
-            self._collection.find(self._query(filters), session=session)
-            .sort(_NEWEST_FIRST)
-            .skip(offset)
-            .limit(limit)
+            self._collection.find(query, session=session).sort(order).skip(offset).limit(limit)
         )
         return [self._to_model(doc) async for doc in cursor]
 
@@ -77,19 +140,33 @@ class ComplaintRepository:
         return await self._collection.count_documents(self._query(filters), session=session)
 
     async def search_by_owner(
-        self, owner_id: str, limit: int, offset: int, session: MongoSession = None
+        self,
+        owner_id: str,
+        limit: int,
+        offset: int,
+        *,
+        statuses: list[ComplaintStatus] | None = None,
+        session: MongoSession = None,
     ) -> list[ComplaintDocument]:
         """One page of a user's own complaints, newest first (index ownerId_createdAt)."""
         cursor = (
-            self._collection.find({"ownerId": owner_id}, session=session)
+            self._collection.find(self._owner_query(owner_id, statuses), session=session)
             .sort(_NEWEST_FIRST)
             .skip(offset)
             .limit(limit)
         )
         return [self._to_model(doc) async for doc in cursor]
 
-    async def count_by_owner(self, owner_id: str, session: MongoSession = None) -> int:
-        return await self._collection.count_documents({"ownerId": owner_id}, session=session)
+    async def count_by_owner(
+        self,
+        owner_id: str,
+        *,
+        statuses: list[ComplaintStatus] | None = None,
+        session: MongoSession = None,
+    ) -> int:
+        return await self._collection.count_documents(
+            self._owner_query(owner_id, statuses), session=session
+        )
 
     async def update_status(
         self,
@@ -224,4 +301,42 @@ class ComplaintRepository:
             by_status=_grouped("byStatus"),
             by_category=_grouped("byCategory"),
             critical_open=_single("criticalOpen"),
+        )
+
+    async def aggregate_public_counts(self, session: MongoSession = None) -> PublicCounts:
+        """Aggregates for the signed-out home page, in one round trip. No
+        complaint content leaves this method."""
+        pipeline: list[dict[str, Any]] = [
+            {
+                "$facet": {
+                    "total": [{"$count": "n"}],
+                    "resolved": [
+                        {"$match": {"status": str(ComplaintStatus.RESOLVED)}},
+                        {"$count": "n"},
+                    ],
+                    "latency": [
+                        {
+                            "$match": {
+                                "triage.source": "ai",
+                                "triage.latencyMs": {"$type": "number"},
+                            }
+                        },
+                        {"$group": {"_id": None, "avg": {"$avg": "$triage.latencyMs"}}},
+                    ],
+                }
+            }
+        ]
+        results = await self._collection.aggregate(pipeline, session=session).to_list(length=1)
+        facets: Document = results[0] if results else {}
+
+        def _single(name: str) -> int:
+            rows = facets.get(name) or []
+            return int(rows[0]["n"]) if rows else 0
+
+        latency_rows = facets.get("latency") or []
+        average = latency_rows[0].get("avg") if latency_rows else None
+        return PublicCounts(
+            total=_single("total"),
+            resolved=_single("resolved"),
+            avg_triage_ms=float(average) if isinstance(average, int | float) else None,
         )

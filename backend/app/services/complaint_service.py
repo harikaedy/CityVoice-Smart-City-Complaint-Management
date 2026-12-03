@@ -5,6 +5,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import timedelta
 
 from app.core.clock import Clock, utcnow
 from app.core.config import Settings
@@ -30,13 +31,14 @@ from app.repositories.idempotency_repository import (
     IdempotencyRepository,
 )
 from app.repositories.outbox_repository import OutboxRepository
+from app.repositories.triage_preview_repository import TriagePreviewRepository
 from app.schemas.common import Page
 from app.schemas.complaint import (
     ComplaintCreate,
     ComplaintDocument,
     ComplaintFilters,
     ComplaintRead,
-    PageParams,
+    MyComplaintsParams,
     StatusHistoryEntry,
     StatusUpdate,
     TriageState,
@@ -48,7 +50,10 @@ from app.schemas.events import (
     OutboxEvent,
 )
 from app.schemas.idempotency import IdempotencyRecord, request_hash
+from app.schemas.triage import description_hash
 from app.schemas.user import CurrentUser
+from app.services.geo_service import GeoService
+from app.services.triage_preview_service import timed_triage
 from app.services.triage_service import Triage, triage
 
 logger = logging.getLogger(__name__)
@@ -80,6 +85,8 @@ class ComplaintService:
         idempotency: IdempotencyRepository,
         uow: UnitOfWork,
         settings: Settings,
+        previews: TriagePreviewRepository | None = None,
+        geo: GeoService | None = None,
         triage_fn: TriageFn = triage,
         clock: Clock = utcnow,
     ) -> None:
@@ -88,10 +95,47 @@ class ComplaintService:
         self._counters = counters
         self._idempotency = idempotency
         self._uow = uow
+        self._previews = previews
+        self._geo = geo
+        self._preview_ttl = timedelta(minutes=settings.triage_preview_ttl_minutes)
+        self._geocode_timeout = settings.complaint_geocode_timeout_seconds
         self._max_attempts = settings.outbox_max_attempts
         self._retriage_max_attempts = settings.retriage_max_attempts
         self._triage = triage_fn
         self._clock = clock
+
+    async def _triage_for(self, data: ComplaintCreate) -> tuple[Triage, int | None]:
+        """Reuse the stored preview when `previewId` matches this exact
+        description (unexpired, AI result); otherwise triage now."""
+        if data.preview_id is not None and self._previews is not None:
+            preview = await self._previews.get_reusable(
+                data.preview_id,
+                description_hash(data.description),
+                since=self._clock() - self._preview_ttl,
+            )
+            if preview is not None:
+                stored = preview.triage
+                logger.info("complaint triage reused preview_id=%s", preview.preview_id)
+                return (
+                    Triage(
+                        category=stored.category,
+                        department=stored.department,
+                        urgency=stored.urgency,
+                        summary=stored.summary,
+                        source=stored.source,
+                        provider=stored.provider,
+                    ),
+                    stored.latency_ms,
+                )
+            logger.info("complaint preview not reusable; triaging (preview_id given)")
+        return await timed_triage(self._triage, data.description)
+
+    async def _area_name(self, data: ComplaintCreate) -> str | None:
+        if data.coordinates is None or self._geo is None:
+            return None
+        return await self._geo.area_name_best_effort(
+            data.coordinates.lat, data.coordinates.lng, timeout=self._geocode_timeout
+        )
 
     async def create(
         self,
@@ -111,9 +155,11 @@ class ComplaintService:
             if replay is not None:
                 return replay
 
-        # Slow external call and hot-counter increment stay OUTSIDE the
+        # Slow external calls and hot-counter increment stay OUTSIDE the
         # transaction to keep it short and conflict-free.
-        result = await self._triage(data.description)
+        (result, latency_ms), area_name = await asyncio.gather(
+            self._triage_for(data), self._area_name(data)
+        )
         sequence = await self._counters.next_sequence(TICKET_SEQUENCE, floor=TICKET_SEQUENCE_FLOOR)
         ticket_id = format_ticket_id(sequence)
         now = self._clock()
@@ -138,10 +184,14 @@ class ComplaintService:
                 pending=deferred,
                 attempts=0,
                 updated_at=now,
+                latency_ms=latency_ms,
             ),
+            coordinates=data.coordinates,
+            location_source=data.location_source,
             version=1,
             owner_id=owner.id,
             owner_email=owner.email,
+            area_name=area_name,
         )
         events = [
             OutboxEvent.new(
@@ -277,10 +327,15 @@ class ComplaintService:
             raise self._not_found(ticket_id)
         return complaint.to_read()
 
-    async def list_for_owner(self, owner: CurrentUser, page: PageParams) -> Page[ComplaintRead]:
+    async def list_for_owner(
+        self, owner: CurrentUser, page: MyComplaintsParams
+    ) -> Page[ComplaintRead]:
+        statuses = page.statuses
         items, total = await asyncio.gather(
-            self._complaints.search_by_owner(owner.id, limit=page.limit, offset=page.offset),
-            self._complaints.count_by_owner(owner.id),
+            self._complaints.search_by_owner(
+                owner.id, limit=page.limit, offset=page.offset, statuses=statuses
+            ),
+            self._complaints.count_by_owner(owner.id, statuses=statuses),
         )
         return Page[ComplaintRead](
             items=[item.to_read() for item in items],

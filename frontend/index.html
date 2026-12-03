@@ -3,8 +3,45 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="CityVoice — report civic issues in Tamil or English; AI routes them to the right department." />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
+    <title>CityVoice</title>
+
+    <!--
+      No-flash theme + language, before first paint (spec §5.4, §9):
+      theme = localStorage['cv-theme'] ('light' | 'dark') else prefers-color-scheme;
+      lang  = localStorage['cv-lang'] ('en' | 'ta') else 'ta' for Tamil browsers else 'en'.
+      Keep in sync with src/app/theme/theme-storage.js and src/i18n/index.js.
+    -->
+    <script>
+      ;(function () {
+        var d = document.documentElement
+        var theme = null
+        var lang = null
+        try {
+          theme = localStorage.getItem('cv-theme')
+          lang = localStorage.getItem('cv-lang')
+        } catch (e) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        }
+        if (theme === 'dark') d.classList.add('dark')
+        d.style.colorScheme = theme
+        if (lang !== 'en' && lang !== 'ta') {
+          lang = /^ta(-|_|$)/i.test(navigator.language || '') ? 'ta' : 'en'
+        }
+        d.lang = lang
+      })()
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Noto+Sans+Tamil:wght@400;600;700&display=swap"
+    />
   </head>
   <body>
     <div id="root"></div>
