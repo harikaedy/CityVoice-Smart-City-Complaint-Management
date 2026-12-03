@@ -192,6 +192,32 @@ export const getComplaint = (ticketId) =>
 export const listMyComplaints = ({ status, limit, offset } = {}) =>
   request(`/me/complaints${toQuery({ status, limit, offset })}`)
 
+/**
+ * PUBLIC complaints list (no sign-in). Safe fields only: no description, AI summary,
+ * photo, or owner. Locations are approximate (about 1 km).
+ *
+ * Filters (all optional):
+ *   status:     'New' | 'In Progress' | 'Resolved'
+ *   urgency:    'Critical' | 'High' | 'Low'
+ *   category:   one of the CATEGORIES in constants.js
+ *   department: a department name (exact)
+ *   area:       text, matches the area name (case-insensitive, max 100 chars)
+ *   q:          ticket id prefix (e.g. "CV-10") or area text, max 100 chars
+ *   from, to:   filed date range, YYYY-MM-DD (inclusive)
+ *   lat, lng, radiusKm: "near me" — radiusKm is 1, 2, 5 or 10. Only complaints with an
+ *               approximate location inside the radius are returned.
+ *   sort:       'newest' (default) | 'oldest' | 'urgency' | 'status' | 'distance'
+ *               ('distance' needs lat and lng; complaints without a location go last)
+ *   limit (1–50, default 20), offset
+ *
+ * Errors: 422 INVALID_FILTER (bad value, or sort=distance without lat/lng), 429 RATE_LIMITED.
+ * @returns {Promise<{items: Array<{ticketId: string, category: string, department: string,
+ *   urgency: 'Critical'|'High'|'Low', status: string, areaName: string | null,
+ *   createdAt: string, approxLocation: {lat: number, lng: number} | null,
+ *   distanceKm: number | null}>, total: number, limit: number, offset: number}>}
+ */
+export const listPublicComplaints = (filters = {}) => request(`/public/complaints${toQuery(filters)}`)
+
 // ---------- Share links ----------
 
 /** Owner only (others get 404). Creates, or returns the existing active, share link (200 either way). Public URL: `${origin}/s/${token}`. @returns {Promise<{token: string, createdAt: string}>} */
