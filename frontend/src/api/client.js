@@ -40,7 +40,7 @@ async function request(path, options = {}) {
  *   coordinates: {lat, lng} | null,
  *   locationSource: 'gps' | 'map' | 'maps_link' | 'text' | null,
  *   triage: { source: 'ai' | 'fallback', provider: string | null, pending: boolean,
- *             attempts: number, updatedAt } }
+ *             attempts: number, updatedAt, latencyMs: number | null } }
  *
  * triage.provider -> which AI answered ('groq', 'gemini', 'mistral', ...); null for fallback.
  * triage.pending  -> AI was unavailable; re-triaged automatically later.
@@ -82,7 +82,12 @@ export const previewTriage = (description) =>
 
 // ---------- Location (no sign-in needed; rate limited per device) ----------
 
-/** @returns {Promise<{lat: number, lng: number, areaName: string, displayName: string}>} */
+/**
+ * areaName/displayName are always strings (fall back to "lat, lng" when there is no address).
+ * Throws err.status 503 / err.code 'GEOCODING_UNAVAILABLE' when the geocoder is down —
+ * keep the coordinates and let the user type the place name.
+ * @returns {Promise<{lat: number, lng: number, areaName: string, displayName: string}>}
+ */
 export const reverseGeocode = (lat, lng) => request(`/geo/reverse${toQuery({ lat, lng })}`)
 
 /**
@@ -115,13 +120,17 @@ export const createComplaint = (body, { idempotencyKey } = {}) =>
 export const getComplaint = (ticketId) =>
   request(`/complaints/${encodeURIComponent(ticketId)}`)
 
-/** The signed-in user's own complaints, newest first. @param {{status?: string, limit?: number, offset?: number}} [opts] */
+/**
+ * The signed-in user's own complaints, newest first.
+ * status: 'New' | 'In Progress' | 'Resolved' | 'Open' ('Open' = New + In Progress).
+ * @param {{status?: string, limit?: number, offset?: number}} [opts]
+ */
 export const listMyComplaints = ({ status, limit, offset } = {}) =>
   request(`/me/complaints${toQuery({ status, limit, offset })}`)
 
 // ---------- Share links ----------
 
-/** Owner only. Creates (or returns the existing) share link. @returns {Promise<{token: string, createdAt: string}>} */
+/** Owner only (others get 404). Creates, or returns the existing active, share link (200 either way). Public URL: `${origin}/s/${token}`. @returns {Promise<{token: string, createdAt: string}>} */
 export const createShareLink = (ticketId) =>
   request(`/complaints/${encodeURIComponent(ticketId)}/share`, { method: 'POST' })
 
@@ -140,9 +149,12 @@ export const getSharedComplaint = (token) => request(`/share/${encodeURIComponen
 // ---------- Notifications (signed in) ----------
 
 /**
+ * type: 'status_changed' | 'retriaged' | 'new_critical'
+ * titleKey: 'notif.statusChanged' {ticketId, status} | 'notif.retriaged' {ticketId, category}
+ *           | 'notif.newCritical' {ticketId, category}   (params values are strings)
  * @returns {Promise<{items: Array<{id: string, type: string, ticketId: string | null,
  *   titleKey: string, params: Record<string, string>, readAt: string | null,
- *   createdAt: string}>}>}  newest first, unread first
+ *   createdAt: string}>}>}  unread first, then newest
  */
 export const listNotifications = ({ limit = 20 } = {}) =>
   request(`/notifications${toQuery({ limit })}`)
