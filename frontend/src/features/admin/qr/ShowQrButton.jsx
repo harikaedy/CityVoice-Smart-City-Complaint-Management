@@ -18,15 +18,28 @@ const QrCodeImage = lazyWithRetry(() => import('./QrCodeImage.jsx'))
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1']
 
+// The address encoded in the QR. Set VITE_PUBLIC_URL (e.g. the tunnel URL) in
+// .env.local; when unset, the origin the page is opened from is used.
+const CONFIGURED_URL = import.meta.env.VITE_PUBLIC_URL?.trim() ?? ''
+
+function isLocalUrl(value) {
+  try {
+    return LOCAL_HOSTS.includes(new URL(value).hostname)
+  } catch {
+    return false
+  }
+}
+
 /**
- * "Show QR" (spec §3): the site's own origin as a QR code, so judges can scan
+ * "Show QR" (spec §3): the site's public address as a QR code, so judges can scan
  * the dev-tunnel URL with their phones, plus a copyable link.
  */
 export function ShowQrButton() {
   const { t } = useTranslation('official')
   const [open, setOpen] = useState(false)
-  const url = typeof window === 'undefined' ? '' : window.location.origin
-  const isLocal = typeof window !== 'undefined' && LOCAL_HOSTS.includes(window.location.hostname)
+  const origin = typeof window === 'undefined' ? '' : window.location.origin
+  const url = (CONFIGURED_URL || origin).replace(/\/+$/, '')
+  const isLocal = isLocalUrl(url)
 
   const copy = async () => {
     try {
