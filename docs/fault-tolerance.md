@@ -89,7 +89,7 @@ Companion to [`design.md`](./design.md) and [`backend-architecture.md`](./backen
   - The server stores `(ownerId, key, requestHash)` in `idempotency_keys`, with a unique index and a TTL of `IDEMPOTENCY_TTL_HOURS`, written in the same transaction as the complaint.
   - A repeat returns the original with `200` + `Idempotent-Replayed: true`; reusing a key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`; a malformed key returns `422`.
   - The lookup runs before triage, so a retry costs no AI call (F8).
-- [ ] ⬜ **P0 · S** **Fail fast in production when `SESSION_SECRET` is missing** (`ENV=production`). A random per-process secret breaks multi-instance sessions (F11).
+- [x] ✅ **P0 · S** **Fail fast in production when `SESSION_SECRET` is missing**: `ENVIRONMENT=production` refuses to start without a shared secret of at least 32 characters, or with `AUTH_DEV_LOGIN=true`. A random per-process secret breaks multi-instance sessions (F11).
 - [ ] ⬜ **P1 · M** **Rate limiting** per IP and per user: stricter on `POST /complaints`, `/auth/google`, `/auth/dev-login`; returns `429` with `Retry-After`.
 - [ ] ⬜ **P1 · S** Request body size limit and per-request timeout middleware.
 - [ ] ⬜ **P1 · S** **Correlation ID** middleware (`X-Request-ID`), included in every log line and copied into outbox events, so one complaint can be traced end to end.

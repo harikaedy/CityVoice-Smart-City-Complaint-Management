@@ -159,6 +159,15 @@
   padding-top: 0;
 }
 
+/* ---------- Error boundary fallbacks ---------- */
+/* The toast boundary sits outside .adm-page__inner; line its fallback up
+   with the rest of the dashboard. */
+.adm-page > .cv-errb {
+  width: calc(100% - 2 * var(--cv-space-5));
+  max-width: calc(1400px - 2 * var(--cv-space-5));
+  margin: 0 auto var(--cv-space-6);
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1024px) {
   .adm-charts {
