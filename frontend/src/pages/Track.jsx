@@ -9,6 +9,8 @@ import { Spinner } from '../components/Spinner.jsx'
 import { StatusBadge } from '../components/StatusBadge.jsx'
 import { StatusTimeline } from '../components/StatusTimeline.jsx'
 import { AlertIcon, CalendarIcon, ImageIcon, MapPinIcon, PencilIcon, SearchIcon } from '../components/Icons.jsx'
+import { ListIcon } from '../components/auth/AuthIcons.jsx'
+import { useAuth } from '../components/auth/useAuth.js'
 import './Track.css'
 
 /** Ticket IDs look like "CV-4821": trim, drop inner spaces, upper-case. */
@@ -26,6 +28,9 @@ function isSafeHttpUrl(value) {
 }
 
 export default function Track() {
+  const { user } = useAuth()
+  // Citizens can only look up their own tickets (others 404), so say so; admins see everything.
+  const ownerScoped = user?.role !== 'admin'
   const [searchParams, setSearchParams] = useSearchParams()
   const idParam = normalizeTicketId(searchParams.get('id') || '')
 
@@ -46,6 +51,12 @@ export default function Track() {
       if (requestId !== requestRef.current) return
       if (err?.status === 404) {
         setResult({ status: 'notfound', ticketId })
+      } else if (err?.status === 401) {
+        setResult({
+          status: 'error',
+          ticketId,
+          message: 'Your session has expired. Please sign in again to see your complaint.',
+        })
       } else if (typeof err?.status !== 'number') {
         setResult({
           status: 'error',
@@ -145,9 +156,20 @@ export default function Track() {
             </span>
             <h2>
               No complaint found with ID <span className="mono">{result.ticketId}</span>
+              {ownerScoped && ' in your account'}
             </h2>
-            <p>Please check the ID and try again. Ticket IDs look like CV-4821.</p>
+            <p>
+              {ownerScoped
+                ? 'You can only track complaints you reported yourself. Check the ID, or find it in My complaints.'
+                : 'Please check the ID and try again. Ticket IDs look like CV-4821.'}
+            </p>
             <div className="page-actions">
+              {ownerScoped && (
+                <Link to="/my-complaints" className="cv-btn cv-btn--primary">
+                  <ListIcon size={18} />
+                  My complaints
+                </Link>
+              )}
               <Link to="/submit" className="cv-btn cv-btn--secondary">
                 <PencilIcon size={18} />
                 Report a new issue

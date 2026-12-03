@@ -12,6 +12,7 @@ import {
   PencilIcon,
   SearchIcon,
 } from '../components/Icons.jsx'
+import { ListIcon } from '../components/auth/AuthIcons.jsx'
 import './Confirmation.css'
 
 function isSafeHttpUrl(value) {
@@ -54,6 +55,10 @@ export default function Confirmation() {
             <Link to="/submit" className="cv-btn cv-btn--secondary">
               <PencilIcon size={18} />
               Report an issue
+            </Link>
+            <Link to="/my-complaints" className="cv-btn cv-btn--secondary">
+              <ListIcon size={18} />
+              View my complaints
             </Link>
           </div>
         </div>
@@ -126,6 +131,10 @@ export default function Confirmation() {
         <Link to={`/track?id=${encodeURIComponent(ticketId)}`} className="cv-btn cv-btn--primary cv-btn--lg">
           <SearchIcon size={20} />
           Track this complaint
+        </Link>
+        <Link to="/my-complaints" className="cv-btn cv-btn--secondary cv-btn--lg">
+          <ListIcon size={20} />
+          View my complaints
         </Link>
         <Link to="/submit" className="cv-btn cv-btn--secondary cv-btn--lg">
           <PencilIcon size={20} />

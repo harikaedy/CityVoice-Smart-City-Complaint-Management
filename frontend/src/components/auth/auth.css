@@ -1,0 +1,90 @@
+/* Shared styles for components/auth/* (sign-in button, guards, avatar). */
+
+/* ---------- Google button ---------- */
+.google-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--cv-space-3);
+  width: 100%;
+}
+
+.google-signin__slot {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.google-signin__slot[hidden] {
+  display: none;
+}
+
+.google-signin__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cv-space-2);
+  color: var(--cv-text-muted);
+  font-size: 0.95rem;
+}
+
+.google-signin .cv-banner {
+  width: 100%;
+  text-align: left;
+}
+
+.auth-notice code {
+  padding: 0 var(--cv-space-1);
+  border-radius: var(--cv-radius-sm);
+  background: color-mix(in srgb, var(--cv-status-new) 10%, var(--cv-surface));
+  font-size: 0.9em;
+}
+
+.auth-notice > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cv-space-1);
+  text-align: left;
+}
+
+.auth-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cv-space-1);
+}
+
+.auth-error__retry {
+  margin-top: var(--cv-space-2);
+  min-height: 38px;
+  padding: var(--cv-space-1) var(--cv-space-4);
+}
+
+/* ---------- Avatar ---------- */
+.cv-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--cv-avatar-size, 32px);
+  height: var(--cv-avatar-size, 32px);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--cv-accent);
+  color: var(--cv-surface);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.cv-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- Admin-only panel ---------- */
+.auth-denied .empty-state__icon {
+  background: var(--cv-high-bg);
+  color: var(--cv-high);
+}
