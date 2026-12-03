@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getStats, listComplaints, updateStatus } from '../api/client.js'
 import { PAGE_SIZE } from '../api/constants.js'
+import { ErrorBoundary } from '../components/ErrorBoundary.jsx'
 import { CategoryChart } from '../components/admin/CategoryChart.jsx'
 import { ComplaintTable } from '../components/admin/ComplaintTable.jsx'
 import { Filters } from '../components/admin/Filters.jsx'
@@ -295,62 +296,74 @@ export default function AdminDashboard() {
           </div>
         ) : null}
 
-        <KpiRow stats={stats} loading={statsLoading && !stats} error={statsBlockingError} />
+        {/* Section boundaries: one crashing widget shows a retry card in its
+            place instead of blanking the dashboard. New data resets them. */}
+        <ErrorBoundary title="Summary figures" resetKeys={[stats]}>
+          <KpiRow stats={stats} loading={statsLoading && !stats} error={statsBlockingError} />
+        </ErrorBoundary>
 
         <div className="adm-charts">
-          <CategoryChart
-            byCategory={stats?.byCategory}
-            loading={statsLoading && !stats}
-            error={statsBlockingError}
-            activeCategory={filters.category}
-            onSelectCategory={(name) => handleToggleFilter('category', name)}
-          />
-          <StatusChart
-            byStatus={stats?.byStatus}
-            loading={statsLoading && !stats}
-            error={statsBlockingError}
-            activeStatus={filters.status}
-            onSelectStatus={(name) => handleToggleFilter('status', name)}
-          />
+          <ErrorBoundary title="Complaints by category" resetKeys={[stats]}>
+            <CategoryChart
+              byCategory={stats?.byCategory}
+              loading={statsLoading && !stats}
+              error={statsBlockingError}
+              activeCategory={filters.category}
+              onSelectCategory={(name) => handleToggleFilter('category', name)}
+            />
+          </ErrorBoundary>
+          <ErrorBoundary title="Complaints by status" resetKeys={[stats]}>
+            <StatusChart
+              byStatus={stats?.byStatus}
+              loading={statsLoading && !stats}
+              error={statsBlockingError}
+              activeStatus={filters.status}
+              onSelectStatus={(name) => handleToggleFilter('status', name)}
+            />
+          </ErrorBoundary>
         </div>
 
-        <section className="adm-card adm-table-card" aria-labelledby="adm-table-title">
-          <div className="adm-table-card__head">
-            <div>
-              <h2 className="adm-card__title" id="adm-table-title">
-                All complaints
-              </h2>
-              <p className="adm-card__hint">
-                AI-triaged, newest first. Change a status inline to move it along.
-              </p>
+        <ErrorBoundary title="All complaints" resetKeys={[list, filters, offset]}>
+          <section className="adm-card adm-table-card" aria-labelledby="adm-table-title">
+            <div className="adm-table-card__head">
+              <div>
+                <h2 className="adm-card__title" id="adm-table-title">
+                  All complaints
+                </h2>
+                <p className="adm-card__hint">
+                  AI-triaged, newest first. Change a status inline to move it along.
+                </p>
+              </div>
             </div>
-          </div>
-          <Filters filters={filters} onChange={handleFilterChange} onClear={handleClearFilters} />
-          <div className="adm-table-card__table">
-            <ComplaintTable
-              items={list.items}
-              status={listStatus}
-              error={listError}
-              hasFilters={hasFilters}
-              pendingIds={pendingIds}
-              freshIds={freshIds}
-              onRetry={() => loadList()}
-              onClearFilters={handleClearFilters}
-              onStatusChange={handleStatusChange}
-            />
-          </div>
-          {listStatus === 'ready' ? (
-            <Pagination
-              offset={offset}
-              limit={PAGE_SIZE}
-              total={list.total}
-              onPageChange={setOffset}
-            />
-          ) : null}
-        </section>
+            <Filters filters={filters} onChange={handleFilterChange} onClear={handleClearFilters} />
+            <div className="adm-table-card__table">
+              <ComplaintTable
+                items={list.items}
+                status={listStatus}
+                error={listError}
+                hasFilters={hasFilters}
+                pendingIds={pendingIds}
+                freshIds={freshIds}
+                onRetry={() => loadList()}
+                onClearFilters={handleClearFilters}
+                onStatusChange={handleStatusChange}
+              />
+            </div>
+            {listStatus === 'ready' ? (
+              <Pagination
+                offset={offset}
+                limit={PAGE_SIZE}
+                total={list.total}
+                onPageChange={setOffset}
+              />
+            ) : null}
+          </section>
+        </ErrorBoundary>
       </div>
 
-      <Toast key={toast?.id} message={toast?.message} onDismiss={() => setToast(null)} />
+      <ErrorBoundary title="Notifications" resetKeys={[toast?.id]}>
+        <Toast key={toast?.id} message={toast?.message} onDismiss={() => setToast(null)} />
+      </ErrorBoundary>
     </div>
   )
 }
