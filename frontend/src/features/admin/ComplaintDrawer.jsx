@@ -32,6 +32,7 @@ import {
 } from '@/lib/labels.js'
 import { notify } from '@/lib/notify.js'
 import { cn } from '@/lib/utils'
+import { safePhotoUrl } from '@/features/report/photo-utils.js'
 
 const ACTION_KEYS = {
   'In Progress': 'drawer.markInProgress',
@@ -261,6 +262,7 @@ function DrawerBody({ complaint, shownStatus, pending, saving, onChange, onUndo 
   const lng = i18n.language
   const coords = complaint.coordinates
   const hasCoords = coords && Number.isFinite(Number(coords.lat)) && Number.isFinite(Number(coords.lng))
+  const photoUrl = safePhotoUrl(complaint.photo?.url)
 
   return (
     <div className="grid content-start gap-6 p-4 sm:p-5">
@@ -276,6 +278,29 @@ function DrawerBody({ complaint, shownStatus, pending, saving, onChange, onUndo 
       <Section title={t('drawer.description')}>
         <p className="text-sm leading-relaxed whitespace-pre-wrap">{complaint.description}</p>
       </Section>
+
+      {photoUrl ? (
+        <Section title={t('drawer.photo')}>
+          <a
+            href={photoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group grid gap-1.5 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <img
+              src={photoUrl}
+              alt={t('drawer.photoAlt', { ticketId: complaint.ticketId })}
+              loading="lazy"
+              className="h-44 w-full rounded-xl border object-cover"
+            />
+            <span className="inline-flex items-center gap-1 text-sm text-primary-text underline-offset-4 group-hover:underline">
+              <Image className="size-4" aria-hidden="true" />
+              {t('drawer.openPhoto')}
+              <span className="sr-only"> ({t('drawer.newTab')})</span>
+            </span>
+          </a>
+        </Section>
+      ) : null}
 
       <Section title={t('drawer.details')}>
         <dl className="divide-y">

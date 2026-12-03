@@ -1,11 +1,10 @@
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, ChevronDown, ImageIcon, Loader2, RotateCcw, Send } from 'lucide-react'
+import { AlertCircle, Loader2, RotateCcw, Send } from 'lucide-react'
 import { createComplaint } from '@/api/client.js'
 import { lazyWithRetry } from '@/components/lazyWithRetry.js'
 import { useAuth } from '@/components/auth/useAuth.js'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { errorMessage } from '@/lib/errors.js'
 import { formatNumber } from '@/lib/format.js'
@@ -13,8 +12,11 @@ import { notify } from '@/lib/notify.js'
 import { cn } from '@/lib/utils'
 import { LocationField } from '@/features/location/LocationField.jsx'
 import { rememberPlace } from '@/features/location/location-utils.js'
+import { PhotoField } from './PhotoField.jsx'
+import { isPhotoError, photoErrorMessage } from './photo-utils.js'
 import { EMPTY_DRAFT_VALUES, useSubmitDraft } from './useSubmitDraft.js'
 import { PREVIEW_MIN_CHARS, useTriagePreview } from './useTriagePreview.js'
+import { usePhotoAttachment } from './usePhotoAttachment.js'
 
 // Radix Dialog + Google Identity load only when a signed-out citizen submits.
 const loadSignInDialog = () =>
@@ -35,17 +37,7 @@ export const DESCRIPTION_MIN = 10
 export const DESCRIPTION_MAX = 2000
 const LOCATION_MIN = 2
 const LOCATION_MAX = 200
-const PHOTO_MAX = 2048
-const FIELD_ORDER = ['description', 'location', 'photoUrl']
-
-function isHttpUrl(value) {
-  try {
-    const url = new URL(value)
-    return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.host)
-  } catch {
-    return false
-  }
-}
+const FIELD_ORDER = ['description', 'location']
 
 /** Field-level validation (spec §8.4: on blur and on submit, never per keystroke). */
 function validateField(name, values, t) {
@@ -63,12 +55,6 @@ function validateField(name, values, t) {
     if (text.length > LOCATION_MAX) return t('report.errors.locationLong', { max: LOCATION_MAX })
     return null
   }
-  if (name === 'photoUrl') {
-    const text = values.photoUrl.trim()
-    if (!text) return null
-    if (text.length > PHOTO_MAX || !isHttpUrl(text)) return t('report.errors.photoInvalid')
-    return null
-  }
   return null
 }
 
@@ -81,13 +67,12 @@ function validateAll(values, t) {
   return errors
 }
 
-function buildBody(values, previewId) {
+function buildBody(values, previewId, photoPublicId) {
   const body = {
     description: values.description.trim(),
     location: values.location.trim(),
   }
-  const photoUrl = values.photoUrl.trim()
-  if (photoUrl) body.photoUrl = photoUrl
+  if (photoPublicId) body.photoPublicId = photoPublicId
   if (previewId) body.previewId = previewId
   if (values.coordinates) {
     body.coordinates = { lat: values.coordinates.lat, lng: values.coordinates.lng }
@@ -100,32 +85,32 @@ function buildBody(values, previewId) {
 
 /**
  * The "one smart box" (spec §7.1), shared by Home (inline) and /report.
- * Autosaves to sessionStorage, previews the AI triage, asks for sign-in only
- * at submit (and then auto-submits the same draft with the same idempotency
- * key), and turns into a success card.
+ * Autosaves to sessionStorage, previews the AI triage, takes an optional photo,
+ * asks for sign-in only at submit (and then auto-submits the same draft and key),
+ * and turns into a success card.
  */
 export function ReportBox({ autoFocus = false, className }) {
   const { t, i18n } = useTranslation('citizen')
   const { user, status: authStatus } = useAuth()
   const draft = useSubmitDraft()
+  const photo = usePhotoAttachment()
   const uid = useId()
   const ids = {
     description: `${uid}-description`,
     location: `${uid}-location`,
-    photoUrl: `${uid}-photo`,
+    photo: `${uid}-photo`,
   }
 
   const [values, setValues] = useState(draft.initialValues)
   const [errors, setErrors] = useState({})
-  const [submit, setSubmit] = useState({ status: 'idle', error: null }) // idle | submitting | error
+  // phase: 'photo' while the photo uploads during submit, 'send' while the complaint is sent
+  const [submit, setSubmit] = useState({ status: 'idle', error: null, phase: null }) // idle | submitting | error
   const [created, setCreated] = useState(null)
   const [signIn, setSignIn] = useState({ requested: false, open: false, reason: null })
   const [restored, setRestored] = useState(draft.restored)
-  const [photoOpen, setPhotoOpen] = useState(Boolean(draft.initialValues.photoUrl))
 
   const descriptionRef = useRef(null)
   const locationRef = useRef(null)
-  const photoRef = useRef(null)
   const bannerRef = useRef(null)
   const valuesRef = useRef(values)
 
@@ -165,7 +150,7 @@ export function ReportBox({ autoFocus = false, className }) {
 
   const blurValidate = (name) => {
     const value = valuesRef.current
-    const touchedEmpty = name !== 'photoUrl' && !value[name]?.trim?.()
+    const touchedEmpty = !value[name]?.trim?.()
     if (touchedEmpty) return // don't scold an untouched empty field on a stray blur
     const message = validateField(name, value, t)
     setErrors((prev) => {
@@ -180,8 +165,7 @@ export function ReportBox({ autoFocus = false, className }) {
   const focusFirstError = (errs) => {
     const first = FIELD_ORDER.find((name) => errs[name])
     if (!first) return false
-    if (first === 'photoUrl') setPhotoOpen(true)
-    const target = { description: descriptionRef, location: locationRef, photoUrl: photoRef }[first]
+    const target = { description: descriptionRef, location: locationRef }[first]
     requestAnimationFrame(() => target.current?.focus())
     return true
   }
@@ -191,39 +175,68 @@ export function ReportBox({ autoFocus = false, className }) {
     setSignIn({ requested: true, open: true, reason })
   }
 
+  function showSubmitError(message) {
+    setSubmit({ status: 'error', error: message, phase: null })
+    requestAnimationFrame(() => bannerRef.current?.focus())
+  }
+
   async function send() {
-    const body = buildBody(valuesRef.current, previewIdRef.current)
-    const idempotencyKey = draft.keyFor(body)
-    setSubmit({ status: 'submitting', error: null })
+    setSubmit({ status: 'submitting', error: null, phase: photo.file && !photo.publicId ? 'photo' : 'send' })
     preload(loadSuccessCard)() // fetch the success card while the request is in flight
+
+    // 1. The photo (if any): uploads now when it was added signed out, or reuses the upload.
+    let photoPublicId = null
+    if (photo.file) {
+      try {
+        photoPublicId = await photo.ensure()
+        if (!photoPublicId) throw Object.assign(new Error('Photo upload cancelled'), { status: 0, code: 'ABORTED' })
+      } catch (err) {
+        if (err?.status === 401) {
+          // Session ended while uploading: sign in again, then the same draft and photo go through.
+          setSubmit({ status: 'idle', error: null, phase: null })
+          openSignIn(t('report.signInAgain'))
+          return
+        }
+        showSubmitError(photoErrorMessage(err, t))
+        return
+      }
+    }
+
+    // 2. The complaint. The body (and so the idempotency key) includes the photo id.
+    const body = buildBody(valuesRef.current, previewIdRef.current, photoPublicId)
+    const idempotencyKey = draft.keyFor(body)
+    setSubmit({ status: 'submitting', error: null, phase: 'send' })
     try {
       const complaint = await createComplaint(body, { idempotencyKey })
       rememberPlace(body.location)
       draft.clear()
       preview.reset()
+      photo.remove()
       setCreated(complaint)
       setValues({ ...EMPTY_DRAFT_VALUES })
       setErrors({})
       setRestored(false)
-      setPhotoOpen(false)
-      setSubmit({ status: 'idle', error: null })
+      setSubmit({ status: 'idle', error: null, phase: null })
       notify.success(t('toast.submitted', { ns: 'common', ticketId: complaint.ticketId }))
     } catch (err) {
       if (err?.status === 401) {
         // Session ended: sign in again, then the same draft and key go through.
-        setSubmit({ status: 'idle', error: null })
+        setSubmit({ status: 'idle', error: null, phase: null })
         openSignIn(t('report.signInAgain'))
         return
       }
       if (err?.code === 'IDEMPOTENCY_KEY_REUSED') draft.discardKey()
-      if (err?.status === 422) {
+      if (err?.code === 'PHOTO_NOT_FOUND') {
+        // The photo was already used or expired: drop it, the user adds it again.
+        photo.remove()
+      }
+      if (err?.status === 422 && !isPhotoError(err)) {
         // The server disagreed with our checks: show it under the form, keep everything.
         const local = validateAll(valuesRef.current, t)
         setErrors(local)
         focusFirstError(local)
       }
-      setSubmit({ status: 'error', error: errorMessage(err) })
-      requestAnimationFrame(() => bannerRef.current?.focus())
+      showSubmitError(isPhotoError(err) ? photoErrorMessage(err, t) : errorMessage(err))
     }
   }
 
@@ -244,11 +257,11 @@ export function ReportBox({ autoFocus = false, className }) {
   function discardDraft() {
     draft.clear()
     preview.reset()
+    photo.remove()
     setValues({ ...EMPTY_DRAFT_VALUES })
     setErrors({})
     setRestored(false)
-    setPhotoOpen(false)
-    setSubmit({ status: 'idle', error: null })
+    setSubmit({ status: 'idle', error: null, phase: null })
     descriptionRef.current?.focus()
   }
 
@@ -277,6 +290,11 @@ export function ReportBox({ autoFocus = false, className }) {
     descLength > DESCRIPTION_MAX ? 'text-critical-text' : descLength >= DESCRIPTION_MIN ? 'text-muted-foreground' : 'text-muted-foreground/80'
   const describe = (name, ...extra) =>
     [...extra, errors[name] ? `${ids[name]}-error` : null].filter(Boolean).join(' ') || undefined
+  const submitLabel = busy
+    ? submit.phase === 'photo'
+      ? t('report.photo.uploadingOnSubmit')
+      : t('report.submitting')
+    : t('report.submit')
 
   return (
     <>
@@ -344,53 +362,13 @@ export function ReportBox({ autoFocus = false, className }) {
           disabled={busy}
         />
 
-        <div className="grid gap-2">
-          {!photoOpen ? (
-            <button
-              type="button"
-              onClick={() => {
-                setPhotoOpen(true)
-                requestAnimationFrame(() => photoRef.current?.focus())
-              }}
-              className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground sm:min-h-8"
-              aria-expanded="false"
-            >
-              <ImageIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
-              {t('report.photo.toggle')}
-              <ChevronDown className="size-4" strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          ) : (
-            <>
-              <label htmlFor={ids.photoUrl} className="text-sm font-medium">
-                {t('report.photo.label')}{' '}
-                <span className="font-normal text-muted-foreground">({t('actions.optional', { ns: 'common' })})</span>
-              </label>
-              <Input
-                ref={photoRef}
-                id={ids.photoUrl}
-                name="photoUrl"
-                type="url"
-                inputMode="url"
-                value={values.photoUrl}
-                onChange={(event) => update({ photoUrl: event.target.value })}
-                onBlur={() => blurValidate('photoUrl')}
-                disabled={busy}
-                placeholder={t('report.photo.placeholder')}
-                aria-invalid={Boolean(errors.photoUrl) || undefined}
-                aria-describedby={describe('photoUrl', `${ids.photoUrl}-hint`)}
-                className="h-11 sm:h-10"
-              />
-              <p id={`${ids.photoUrl}-hint`} className="text-xs text-muted-foreground">
-                {t('report.photo.hint')}
-              </p>
-              {errors.photoUrl && (
-                <p id={`${ids.photoUrl}-error`} className="text-xs font-medium text-critical-text">
-                  {errors.photoUrl}
-                </p>
-              )}
-            </>
-          )}
-        </div>
+        <PhotoField
+          id={ids.photo}
+          photo={photo}
+          signedIn={Boolean(user)}
+          disabled={busy}
+          restored={restored}
+        />
 
         {submit.status === 'error' && submit.error && (
           <div
@@ -436,11 +414,11 @@ export function ReportBox({ autoFocus = false, className }) {
             onFocus={user ? undefined : preloadSignIn}
           >
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
-            {busy ? t('report.submitting') : t('report.submit')}
+            {submitLabel}
           </Button>
         </div>
         <p className="sr-only" aria-live="polite">
-          {busy ? t('report.submitting') : ''}
+          {busy ? submitLabel : ''}
         </p>
       </form>
 

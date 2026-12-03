@@ -38,10 +38,30 @@
       "placeholder": "Street, landmark or area"
     },
     "photo": {
-      "toggle": "Add a photo link",
-      "label": "Photo link",
-      "placeholder": "https://…",
-      "hint": "A link to a photo you've already uploaded (Google Photos, Drive…)."
+      "label": "Photo",
+      "hint": "JPG, PNG or WebP, up to 5 MB. Location details in the photo are removed before it's stored.",
+      "add": "Add a photo",
+      "change": "Change photo",
+      "remove": "Remove photo",
+      "uploading": "Uploading photo… {{percent}}%",
+      "uploadingLabel": "Photo upload progress",
+      "uploadingOnSubmit": "Uploading photo…",
+      "attached": "Photo attached",
+      "uploadOnSubmit": "It uploads when you submit.",
+      "restoredHint": "Drafts don't keep photos. Add it again if you still need it.",
+      "previewAlt": "Preview of the photo you chose",
+      "errors": {
+        "tooLarge": "That photo is larger than 5 MB. Please choose a smaller one.",
+        "unsupported": "Please use a JPG, PNG or WebP photo.",
+        "invalid": "We couldn't read that file as a photo. Try a different one.",
+        "notFound": "That photo was already used or has expired. Please add it again.",
+        "unavailable": "Photos are not available right now. Remove the photo to send your report without one.",
+        "cancelled": "Photo upload cancelled.",
+        "signedOut": "Your sign-in ended. Sign in again to upload this photo.",
+        "rateLimited": "You've added a lot of photos today. Try again in {{seconds}} seconds.",
+        "rateLimitedNoTime": "You've added a lot of photos today. Try again later.",
+        "network": "We couldn't upload the photo. Check your connection and try again."
+      }
     },
     "submit": "Submit report",
     "submitting": "Submitting…",
@@ -58,7 +78,6 @@
       "locationNameNeeded": "We have the pin. Please type the street or area name too.",
       "locationShort": "The location needs at least {{min}} characters.",
       "locationLong": "Please keep the location under {{max}} characters.",
-      "photoInvalid": "Enter a full link starting with http:// or https://, or leave it empty.",
       "submitFailed": "Your report wasn't sent",
       "keptDraft": "Everything you typed is still here. Submit again when you're ready."
     }
@@ -148,7 +167,9 @@
     "aiTitle": "AI triage",
     "pendingHint": "AI is busy, so it will be categorised shortly. Track it to see the update.",
     "track": "Track it",
-    "another": "Report another"
+    "another": "Report another",
+    "photoAlt": "Thumbnail of your photo",
+    "photoAttached": "Photo attached"
   },
   "share": {
     "button": "Share",
@@ -217,7 +238,8 @@
     "signIn": {
       "title": "Sign in to see this complaint",
       "body": "Only the person who reported it can see the full details."
-    }
+    },
+    "photoAlt": "Photo from complaint {{ticketId}}"
   },
   "timeline": {
     "now": "Now",
