@@ -7,11 +7,17 @@ lives in `ComplaintService.get`.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 
-from app.api.deps import ComplaintServiceDep, CurrentUserDep, require_admin
+from app.api.deps import (
+    ComplaintServiceDep,
+    CurrentUserDep,
+    IdempotencyKeyDep,
+    require_admin,
+)
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.complaint import ComplaintCreate, ComplaintFilters, ComplaintRead, StatusUpdate
+from app.schemas.idempotency import IDEMPOTENT_REPLAYED_HEADER
 
 router = APIRouter(prefix="/complaints", tags=["complaints"])
 
@@ -29,13 +35,33 @@ _ADMIN_ONLY = {
     "",
     response_model=ComplaintRead,
     status_code=status.HTTP_201_CREATED,
-    responses=_UNAUTHENTICATED,
-    summary="Submit a complaint (AI-triaged)",
+    responses={
+        **_UNAUTHENTICATED,
+        200: {
+            "model": ComplaintRead,
+            "description": "Replay of an earlier submission with the same Idempotency-Key "
+            f"(header `{IDEMPOTENT_REPLAYED_HEADER}: true`)",
+        },
+        409: {
+            "model": ErrorResponse,
+            "description": "IDEMPOTENCY_KEY_REUSED (same key, different body)",
+        },
+        422: {"description": "Invalid body, or INVALID_IDEMPOTENCY_KEY"},
+    },
+    summary="Submit a complaint (AI-triaged, optionally idempotent)",
 )
 async def create_complaint(
-    payload: ComplaintCreate, user: CurrentUserDep, service: ComplaintServiceDep
+    payload: ComplaintCreate,
+    user: CurrentUserDep,
+    service: ComplaintServiceDep,
+    idempotency_key: IdempotencyKeyDep,
+    response: Response,
 ) -> ComplaintRead:
-    return await service.create(payload, owner=user)
+    outcome = await service.create(payload, owner=user, idempotency_key=idempotency_key)
+    if outcome.replayed:
+        response.status_code = status.HTTP_200_OK
+        response.headers[IDEMPOTENT_REPLAYED_HEADER] = "true"
+    return outcome.complaint
 
 
 @router.get(

@@ -1,10 +1,11 @@
 """Complaint request/response schemas and the persisted document shape."""
 
+from typing import Any
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.domain.enums import ComplaintStatus, Urgency
+from app.domain.enums import ComplaintStatus, TriageSource, Urgency
 from app.domain.taxonomy import CATEGORIES
 from app.schemas.common import CamelModel, UtcDatetime
 
@@ -44,6 +45,19 @@ class StatusHistoryEntry(CamelModel):
     at: UtcDatetime
 
 
+class TriageState(CamelModel):
+    """Triage provenance: `{source, pending, attempts, updatedAt}`.
+
+    `pending` is true while a fallback result awaits deferred AI re-triage;
+    `attempts` counts the deferred re-triage attempts made so far.
+    """
+
+    source: TriageSource
+    pending: bool = False
+    attempts: int = Field(default=0, ge=0)
+    updated_at: UtcDatetime
+
+
 class ComplaintRead(CamelModel):
     """The public Complaint shape (API contract v1)."""
 
@@ -59,6 +73,26 @@ class ComplaintRead(CamelModel):
     status_history: list[StatusHistoryEntry]
     created_at: UtcDatetime
     updated_at: UtcDatetime
+    triage: TriageState
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_triage(cls, data: Any) -> Any:
+        """Documents written before triage provenance existed (and seed data)
+        read as a settled AI triage stamped at creation time."""
+        if isinstance(data, dict) and data.get("triage") is None:
+            created_at = data.get("createdAt", data.get("created_at"))
+            if created_at is not None:
+                return {
+                    **data,
+                    "triage": {
+                        "source": "ai",
+                        "pending": False,
+                        "attempts": 0,
+                        "updatedAt": created_at,
+                    },
+                }
+        return data
 
 
 class ComplaintDocument(ComplaintRead):

@@ -15,6 +15,7 @@ from app.core.logging import setup_logging
 from app.core.security import session_secret
 from app.outbox.handlers import build_default_registry
 from app.outbox.relay import OutboxRelay
+from app.schemas.idempotency import IDEMPOTENT_REPLAYED_HEADER
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Lets cross-origin clients see that a POST was an idempotent replay.
+        expose_headers=[IDEMPOTENT_REPLAYED_HEADER],
     )
     register_exception_handlers(app)
     app.include_router(api_router)

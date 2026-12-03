@@ -38,9 +38,17 @@ class ComplaintStatusChangedPayload(CamelModel):
     changed_at: UtcDatetime
 
 
+class ComplaintTriageRequestedPayload(CamelModel):
+    """Ask the relay to retry AI triage. Only the ticket ID: the handler reads
+    the description from the complaint, so no complaint text sits in the outbox."""
+
+    ticket_id: str
+
+
 PAYLOAD_SCHEMAS: dict[EventType, type[CamelModel]] = {
     EventType.COMPLAINT_CREATED: ComplaintCreatedPayload,
     EventType.COMPLAINT_STATUS_CHANGED: ComplaintStatusChangedPayload,
+    EventType.COMPLAINT_TRIAGE_REQUESTED: ComplaintTriageRequestedPayload,
 }
 
 
@@ -80,6 +88,12 @@ class OutboxEvent(CamelModel):
             next_attempt_at=now,
             created_at=now,
         )
+
+    @property
+    def is_final_attempt(self) -> bool:
+        """True on the delivery after which a failure dead-letters the event
+        (`attempts` is incremented when the relay claims it)."""
+        return self.attempts >= self.max_attempts
 
     def parsed_payload(self) -> CamelModel:
         """Validate the stored payload against its event type's schema."""

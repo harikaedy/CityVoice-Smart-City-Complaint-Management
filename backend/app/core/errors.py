@@ -76,6 +76,18 @@ class AuthNotConfiguredError(AppError):
     status_code = 503
 
 
+class InvalidIdempotencyKeyError(AppError):
+    code = "INVALID_IDEMPOTENCY_KEY"
+    status_code = 422
+
+
+class IdempotencyKeyReusedError(AppError):
+    """The key was already used by this user for a different request body."""
+
+    code = "IDEMPOTENCY_KEY_REUSED"
+    status_code = 409
+
+
 def _error_body(detail: str, code: str) -> dict[str, str]:
     return {"detail": detail, "code": code}
 

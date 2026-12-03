@@ -4,10 +4,17 @@ event in one unit of work; nothing here talks to Motor directly."""
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 from app.core.clock import Clock, utcnow
 from app.core.config import Settings
-from app.core.errors import ConcurrencyConflictError, InvalidTransitionError, NotFoundError
+from app.core.errors import (
+    ConcurrencyConflictError,
+    IdempotencyKeyReusedError,
+    InvalidTransitionError,
+    NotFoundError,
+    ServiceUnavailableError,
+)
 from app.domain.enums import ComplaintStatus, EventType
 from app.domain.rules import can_transition
 from app.outbox.unit_of_work import Session, UnitOfWork
@@ -17,6 +24,10 @@ from app.repositories.counter_repository import (
     TICKET_SEQUENCE_FLOOR,
     CounterRepository,
     format_ticket_id,
+)
+from app.repositories.idempotency_repository import (
+    IdempotencyKeyTakenError,
+    IdempotencyRepository,
 )
 from app.repositories.outbox_repository import OutboxRepository
 from app.schemas.common import Page
@@ -28,12 +39,15 @@ from app.schemas.complaint import (
     PageParams,
     StatusHistoryEntry,
     StatusUpdate,
+    TriageState,
 )
 from app.schemas.events import (
     ComplaintCreatedPayload,
     ComplaintStatusChangedPayload,
+    ComplaintTriageRequestedPayload,
     OutboxEvent,
 )
+from app.schemas.idempotency import IdempotencyRecord, request_hash
 from app.schemas.user import CurrentUser
 from app.services.triage_service import Triage, triage
 
@@ -47,6 +61,15 @@ def normalize_ticket_id(ticket_id: str) -> str:
     return ticket_id.strip().upper()
 
 
+@dataclass(frozen=True)
+class CreateOutcome:
+    """Result of `create`: `replayed` is True when an `Idempotency-Key` matched
+    an earlier submission and the original complaint is returned (HTTP 200)."""
+
+    complaint: ComplaintRead
+    replayed: bool = False
+
+
 class ComplaintService:
     def __init__(
         self,
@@ -54,6 +77,7 @@ class ComplaintService:
         complaints: ComplaintRepository,
         outbox: OutboxRepository,
         counters: CounterRepository,
+        idempotency: IdempotencyRepository,
         uow: UnitOfWork,
         settings: Settings,
         triage_fn: TriageFn = triage,
@@ -62,18 +86,38 @@ class ComplaintService:
         self._complaints = complaints
         self._outbox = outbox
         self._counters = counters
+        self._idempotency = idempotency
         self._uow = uow
         self._max_attempts = settings.outbox_max_attempts
+        self._retriage_max_attempts = settings.retriage_max_attempts
         self._triage = triage_fn
         self._clock = clock
 
-    async def create(self, data: ComplaintCreate, owner: CurrentUser) -> ComplaintRead:
+    async def create(
+        self,
+        data: ComplaintCreate,
+        owner: CurrentUser,
+        *,
+        idempotency_key: str | None = None,
+    ) -> CreateOutcome:
+        """Create a complaint. With an `idempotency_key`, a repeat of the same
+        request returns the original complaint (`replayed=True`) and a reuse
+        of the key with a different body raises `IdempotencyKeyReusedError`."""
+        body_hash: str | None = None
+        if idempotency_key is not None:
+            body_hash = request_hash(data)
+            # Before triage: a plain retry costs neither a model call nor a ticket number.
+            replay = await self._replay(owner, idempotency_key, body_hash)
+            if replay is not None:
+                return replay
+
         # Slow external call and hot-counter increment stay OUTSIDE the
         # transaction to keep it short and conflict-free.
         result = await self._triage(data.description)
         sequence = await self._counters.next_sequence(TICKET_SEQUENCE, floor=TICKET_SEQUENCE_FLOOR)
         ticket_id = format_ticket_id(sequence)
         now = self._clock()
+        deferred = result.source == "fallback"
 
         complaint = ComplaintDocument(
             ticket_id=ticket_id,
@@ -88,40 +132,133 @@ class ComplaintService:
             status_history=[StatusHistoryEntry(status=ComplaintStatus.NEW, at=now)],
             created_at=now,
             updated_at=now,
+            triage=TriageState(source=result.source, pending=deferred, attempts=0, updated_at=now),
             version=1,
             owner_id=owner.id,
             owner_email=owner.email,
         )
-        event = OutboxEvent.new(
-            EventType.COMPLAINT_CREATED,
-            ticket_id,
-            ComplaintCreatedPayload(
+        events = [
+            OutboxEvent.new(
+                EventType.COMPLAINT_CREATED,
+                ticket_id,
+                ComplaintCreatedPayload(
+                    ticket_id=ticket_id,
+                    category=complaint.category,
+                    department=complaint.department,
+                    urgency=complaint.urgency,
+                    status=complaint.status,
+                    location=complaint.location,
+                    created_at=now,
+                    owner_email=owner.email,
+                ),
+                max_attempts=self._max_attempts,
+                now=now,
+            )
+        ]
+        if deferred:
+            # AI was unavailable: ask the relay to retry triage, committed
+            # atomically with the complaint so the request can't be lost.
+            events.append(
+                OutboxEvent.new(
+                    EventType.COMPLAINT_TRIAGE_REQUESTED,
+                    ticket_id,
+                    ComplaintTriageRequestedPayload(ticket_id=ticket_id),
+                    max_attempts=self._retriage_max_attempts,
+                    now=now,
+                )
+            )
+        record = (
+            IdempotencyRecord(
+                owner_id=owner.id,
+                key=idempotency_key,
+                request_hash=body_hash,
                 ticket_id=ticket_id,
-                category=complaint.category,
-                department=complaint.department,
-                urgency=complaint.urgency,
-                status=complaint.status,
-                location=complaint.location,
                 created_at=now,
-                owner_email=owner.email,
-            ),
-            max_attempts=self._max_attempts,
-            now=now,
+            )
+            if idempotency_key is not None and body_hash is not None
+            else None
         )
 
         async def work(session: Session) -> None:
-            await self._complaints.insert(complaint, session=session)
-            await self._outbox.add(event, session=session)
+            # The idempotency record goes FIRST: a concurrent retry with the
+            # same key then fails on its unique index before writing anything,
+            # even in degraded (non-transactional) mode.
+            if record is not None:
+                await self._idempotency.insert(record, session=session)
+            try:
+                await self._complaints.insert(complaint, session=session)
+            except Exception:
+                if record is not None and session is None:
+                    # Degraded mode has no rollback: release the key so the
+                    # client's retry can create the complaint.
+                    await self._release_key(owner, record.key)
+                raise
+            for event in events:
+                await self._outbox.add(event, session=session)
 
-        await self._uow.run(work)
+        try:
+            await self._uow.run(work)
+        except IdempotencyKeyTakenError:
+            # A concurrent request with the same key committed first.
+            if idempotency_key is None or body_hash is None:  # pragma: no cover - no record
+                raise
+            replay = await self._replay(owner, idempotency_key, body_hash)
+            if replay is None:  # its record expired or was released meanwhile
+                raise ServiceUnavailableError(
+                    "A submission with this Idempotency-Key is in progress; retry shortly"
+                ) from None
+            return replay
+
         logger.info(
-            "complaint created ticket_id=%s category=%s urgency=%s owner_id=%s",
+            "complaint created ticket_id=%s category=%s urgency=%s triage_source=%s owner_id=%s",
             ticket_id,
             complaint.category,
             complaint.urgency,
+            result.source,
             owner.id,
         )
-        return complaint.to_read()
+        if deferred:
+            logger.warning("triage deferred ticket_id=%s (AI unavailable, fallback used)", ticket_id)
+        return CreateOutcome(complaint.to_read())
+
+    async def _replay(
+        self, owner: CurrentUser, key: str, body_hash: str
+    ) -> CreateOutcome | None:
+        """The original complaint for `(owner, key)`, or None if the key is new."""
+        record = await self._idempotency.get(owner.id, key)
+        if record is None:
+            return None
+        if record.request_hash != body_hash:
+            raise IdempotencyKeyReusedError(
+                "This Idempotency-Key was already used for a different complaint; "
+                "use a new key for a new submission"
+            )
+        complaint = await self._complaints.get_by_ticket_id(record.ticket_id)
+        if complaint is None:
+            # Degraded mode only: the record is written before the complaint,
+            # so the first request is still in flight (or crashed mid-way).
+            logger.warning(
+                "idempotency record without complaint ticket_id=%s owner_id=%s",
+                record.ticket_id,
+                owner.id,
+            )
+            raise ServiceUnavailableError(
+                "A submission with this Idempotency-Key is in progress; retry shortly"
+            )
+        logger.info(
+            "complaint create replayed ticket_id=%s owner_id=%s", record.ticket_id, owner.id
+        )
+        return CreateOutcome(complaint.to_read(), replayed=True)
+
+    async def _release_key(self, owner: CurrentUser, key: str) -> None:
+        try:
+            await self._idempotency.delete(owner.id, key)
+        except Exception as exc:  # the original failure is what matters
+            logger.warning(
+                "could not release idempotency key owner_id=%s error=%s",
+                owner.id,
+                type(exc).__name__,
+            )
 
     async def get(self, ticket_id: str, viewer: CurrentUser) -> ComplaintRead:
         """Owner or admin only. Anyone else gets the exact NotFound a missing

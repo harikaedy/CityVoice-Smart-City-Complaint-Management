@@ -123,6 +123,63 @@ class ComplaintRepository:
         )
         return self._to_model(doc) if doc is not None else None
 
+    # ---- deferred re-triage -------------------------------------------------
+    # Every write below filters on `triage.pending: true` (compare-and-set), so
+    # a redelivered or concurrent re-triage can never apply twice, and none of
+    # them touch status, statusHistory or version.
+
+    async def apply_ai_triage(
+        self,
+        ticket_id: str,
+        *,
+        category: str,
+        department: str,
+        urgency: Urgency,
+        ai_summary: str,
+        at: datetime,
+        session: MongoSession = None,
+    ) -> bool:
+        """Replace a pending fallback triage with an AI result. False when the
+        complaint is missing or no longer pending."""
+        result = await self._collection.update_one(
+            {"ticketId": ticket_id, "triage.pending": True},
+            {
+                "$set": {
+                    "category": category,
+                    "department": department,
+                    "urgency": str(urgency),
+                    "aiSummary": ai_summary,
+                    "triage.source": "ai",
+                    "triage.pending": False,
+                    "triage.updatedAt": at,
+                },
+                "$inc": {"triage.attempts": 1},
+            },
+            session=session,
+        )
+        return result.matched_count == 1
+
+    async def record_triage_attempt(
+        self,
+        ticket_id: str,
+        *,
+        at: datetime,
+        give_up: bool,
+        session: MongoSession = None,
+    ) -> bool:
+        """Count a re-triage attempt that still fell back. With `give_up` the
+        fallback values are kept and the complaint stops being pending."""
+        update: Document = {
+            "$set": {"triage.updatedAt": at},
+            "$inc": {"triage.attempts": 1},
+        }
+        if give_up:
+            update["$set"]["triage.pending"] = False
+        result = await self._collection.update_one(
+            {"ticketId": ticket_id, "triage.pending": True}, update, session=session
+        )
+        return result.matched_count == 1
+
     async def aggregate_counts(self, session: MongoSession = None) -> ComplaintCounts:
         """Totals for the dashboard in a single round trip ($facet)."""
         pipeline: list[dict[str, Any]] = [

@@ -10,9 +10,9 @@ from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from pymongo import ASCENDING, DESCENDING, IndexModel
-from pymongo.errors import PyMongoError
+from pymongo.errors import OperationFailure, PyMongoError
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -22,8 +22,12 @@ OUTBOX = "outbox"
 AUDIT_LOG = "audit_log"
 COUNTERS = "counters"
 USERS = "users"
+IDEMPOTENCY_KEYS = "idempotency_keys"
 
 PROCESSED_OUTBOX_TTL_SECONDS = 7 * 24 * 60 * 60
+IDEMPOTENCY_TTL_INDEX = "ttl_createdAt"
+# Server codes when an index exists with the same name/keys but other options.
+_INDEX_OPTIONS_CONFLICT_CODES = frozenset({85, 86})
 
 INDEXES: dict[str, list[IndexModel]] = {
     COMPLAINTS: [
@@ -59,7 +63,21 @@ INDEXES: dict[str, list[IndexModel]] = {
         ),
     ],
     # `counters` is keyed by `_id` (the sequence name); no extra index needed.
+    # `idempotency_keys` depends on settings (TTL); see `_idempotency_indexes`.
 }
+
+
+def _idempotency_indexes(settings: Settings) -> list[IndexModel]:
+    return [
+        IndexModel(
+            [("ownerId", ASCENDING), ("key", ASCENDING)], name="uniq_ownerId_key", unique=True
+        ),
+        IndexModel(
+            [("createdAt", ASCENDING)],
+            name=IDEMPOTENCY_TTL_INDEX,
+            expireAfterSeconds=settings.idempotency_ttl_hours * 3600,
+        ),
+    ]
 
 
 async def supports_transactions(db: AsyncIOMotorDatabase) -> bool:
@@ -74,14 +92,37 @@ async def supports_transactions(db: AsyncIOMotorDatabase) -> bool:
     return (is_replica_set or is_mongos) and has_sessions
 
 
-async def ensure_indexes(db: AsyncIOMotorDatabase) -> None:
+async def ensure_indexes(db: AsyncIOMotorDatabase, settings: Settings | None = None) -> None:
     """Create all indexes. Idempotent: existing identical indexes are a no-op."""
+    settings = settings or get_settings()
     for collection, models in INDEXES.items():
         try:
             await db[collection].create_indexes(models)
         except PyMongoError as exc:
             logger.error("index creation failed collection=%s error=%s", collection, exc)
             raise
+    await _ensure_idempotency_indexes(db, settings)
+
+
+async def _ensure_idempotency_indexes(db: AsyncIOMotorDatabase, settings: Settings) -> None:
+    models = _idempotency_indexes(settings)
+    try:
+        await db[IDEMPOTENCY_KEYS].create_indexes(models)
+        return
+    except OperationFailure as exc:
+        if exc.code not in _INDEX_OPTIONS_CONFLICT_CODES:
+            logger.error("index creation failed collection=%s error=%s", IDEMPOTENCY_KEYS, exc)
+            raise
+    # IDEMPOTENCY_TTL_HOURS changed since the TTL index was built: update it in
+    # place instead of failing startup.
+    ttl_seconds = settings.idempotency_ttl_hours * 3600
+    await db.command(
+        "collMod",
+        IDEMPOTENCY_KEYS,
+        index={"name": IDEMPOTENCY_TTL_INDEX, "expireAfterSeconds": ttl_seconds},
+    )
+    await db[IDEMPOTENCY_KEYS].create_indexes(models)
+    logger.info("idempotency TTL index updated expire_after_seconds=%d", ttl_seconds)
 
 
 class MongoManager:
@@ -90,6 +131,7 @@ class MongoManager:
     def __init__(self) -> None:
         self._client: AsyncIOMotorClient | None = None
         self._db: AsyncIOMotorDatabase | None = None
+        self._settings: Settings | None = None
         self._transactions_supported: bool = False
         self._initialized: bool = False
         self._init_lock = asyncio.Lock()
@@ -126,6 +168,7 @@ class MongoManager:
             appname="cityvoice",
         )
         self._db = self._client[settings.db_name]
+        self._settings = settings
         logger.info("mongo client created db=%s", settings.db_name)
 
     async def initialize(self) -> bool:
@@ -143,7 +186,7 @@ class MongoManager:
             try:
                 db = self.database
                 self._transactions_supported = await supports_transactions(db)
-                await ensure_indexes(db)
+                await ensure_indexes(db, self._settings)
             except PyMongoError as exc:
                 logger.error("mongo initialisation failed, will retry on readiness: %s", exc)
                 return False
@@ -162,6 +205,7 @@ class MongoManager:
             logger.info("mongo client closed")
         self._client = None
         self._db = None
+        self._settings = None
         self._initialized = False
         self._transactions_supported = False
 

@@ -1,7 +1,9 @@
 """AI triage: one structured Mistral call -> category, department, urgency, summary.
 
 `triage()` never raises. Any failure (no API key, network, timeout, malformed
-JSON) returns a safe General/Low fallback so submission always succeeds.
+JSON) returns a safe General/Low fallback so submission always succeeds. The
+result's `source` says which one you got (`"ai"` or `"fallback"`), so callers
+can schedule a deferred re-triage for fallbacks.
 `_call_mistral` is a sync, module-level function so tests can monkeypatch it.
 """
 
@@ -14,7 +16,7 @@ from mistralai import Mistral
 from pydantic import BaseModel
 
 from app.core.config import settings
-from app.domain.enums import Urgency
+from app.domain.enums import TriageSource, Urgency
 from app.domain.taxonomy import CATEGORIES, DEFAULT_CATEGORY, department_for
 
 __all__ = ["CATEGORIES", "Triage", "URGENCIES", "triage"]
@@ -31,6 +33,7 @@ class Triage(BaseModel):
     department: str
     urgency: Urgency
     summary: str
+    source: TriageSource = "ai"
 
 
 def _fallback(description: str) -> Triage:
@@ -39,6 +42,7 @@ def _fallback(description: str) -> Triage:
         department=department_for(DEFAULT_CATEGORY),
         urgency=Urgency.LOW,
         summary=description[:_FALLBACK_SUMMARY_LENGTH],
+        source="fallback",
     )
 
 
@@ -112,6 +116,7 @@ def _parse(raw: str, description: str) -> Triage:
         department=department_for(category),
         urgency=Urgency(urgency),
         summary=summary,
+        source="ai",
     )
 
 

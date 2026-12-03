@@ -1,4 +1,4 @@
-"""Outbox relay: polls the outbox, dispatches events to handlers, records
+r"""Outbox relay: polls the outbox, dispatches events to handlers, records
 the outcome.
 
     claim batch (lease) -> for each event: run handlers -> processed

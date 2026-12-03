@@ -3,18 +3,20 @@
 
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.config import Settings, get_settings
 from app.core.database import MongoManager, mongo
-from app.core.errors import ForbiddenError, NotAuthenticatedError
+from app.core.errors import ForbiddenError, InvalidIdempotencyKeyError, NotAuthenticatedError
 from app.core.security import decode_session_token
 from app.outbox.unit_of_work import MongoUnitOfWork, UnitOfWork
 from app.repositories.complaint_repository import ComplaintRepository
 from app.repositories.counter_repository import CounterRepository
+from app.repositories.idempotency_repository import IdempotencyRepository
 from app.repositories.outbox_repository import OutboxRepository
 from app.repositories.user_repository import UserRepository
+from app.schemas.idempotency import IDEMPOTENCY_KEY_HEADER, is_valid_idempotency_key
 from app.schemas.user import CurrentUser
 from app.services.auth_service import AuthService
 from app.services.complaint_service import ComplaintService
@@ -52,6 +54,7 @@ def get_complaint_service(db: DbDep, uow: UowDep, settings: SettingsDep) -> Comp
         complaints=ComplaintRepository(db),
         outbox=OutboxRepository(db),
         counters=CounterRepository(db),
+        idempotency=IdempotencyRepository(db),
         uow=uow,
         settings=settings,
     )
@@ -65,7 +68,32 @@ def get_auth_service(db: DbDep, settings: SettingsDep) -> AuthService:
     return AuthService(users=UserRepository(db), settings=settings)
 
 
+def get_idempotency_key(
+    key: Annotated[
+        str | None,
+        Header(
+            alias=IDEMPOTENCY_KEY_HEADER,
+            description="Optional. 8-128 chars of [A-Za-z0-9_-]; reuse it when retrying "
+            "the same submission to get the original complaint back.",
+        ),
+    ] = None,
+) -> str | None:
+    """The validated `Idempotency-Key` header, or None when absent.
+
+    A malformed key is a 422 `INVALID_IDEMPOTENCY_KEY` (not FastAPI's default
+    validation body) so clients can tell it apart from a bad complaint body.
+    """
+    if key is None:
+        return None
+    if not is_valid_idempotency_key(key):
+        raise InvalidIdempotencyKeyError(
+            f"{IDEMPOTENCY_KEY_HEADER} must be 8-128 characters of letters, digits, '_' or '-'"
+        )
+    return key
+
+
 ComplaintServiceDep = Annotated[ComplaintService, Depends(get_complaint_service)]
+IdempotencyKeyDep = Annotated[str | None, Depends(get_idempotency_key)]
 StatsServiceDep = Annotated[StatsService, Depends(get_stats_service)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 
