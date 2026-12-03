@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     # Reverse geocoding via OpenStreetMap Nominatim (usage policy: <= 1 req/s,
     # an application User-Agent, and caching).
     nominatim_url: str = "https://nominatim.openstreetmap.org/reverse"
+    # Place search for the map picker. Nominatim's policy forbids autocomplete,
+    # so the UI searches on submit only.
+    nominatim_search_url: str = "https://nominatim.openstreetmap.org/search"
+    geo_search_max_results: int = Field(default=5, ge=1, le=10)
     nominatim_user_agent: str = "CityVoice/1.0"
     nominatim_min_interval_seconds: float = Field(default=1.0, ge=0)
     nominatim_timeout_seconds: float = Field(default=5.0, gt=0)

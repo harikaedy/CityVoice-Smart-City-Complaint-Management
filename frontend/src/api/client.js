@@ -91,6 +91,16 @@ export const previewTriage = (description) =>
 export const reverseGeocode = (lat, lng) => request(`/geo/reverse${toQuery({ lat, lng })}`)
 
 /**
+ * Find places by name (India, Tamil Nadu first). Search on submit only — Nominatim's
+ * usage policy forbids search-as-you-type. q: 3–200 chars. Empty `items` = no match.
+ * Errors: 429 RATE_LIMITED, 503 GEOCODING_UNAVAILABLE.
+ * @param {string} q @param {{lang?: 'en'|'ta'}} [opts]
+ * @returns {Promise<{items: Array<{lat: number, lng: number, areaName: string,
+ *   displayName: string, outsideTamilNadu: boolean}>}>}
+ */
+export const searchPlaces = (q, { lang = 'en' } = {}) => request(`/geo/search${toQuery({ q, lang })}`)
+
+/**
  * Extract coordinates from a Google Maps link (full URLs and maps.app.goo.gl / goo.gl/maps
  * short links). Throws err.code 'INVALID_MAPS_LINK' (422) when no coordinates can be found.
  * @returns {Promise<{lat: number, lng: number, areaName: string, displayName: string,

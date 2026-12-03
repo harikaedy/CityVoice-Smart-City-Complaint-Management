@@ -15,6 +15,7 @@ from app.outbox.unit_of_work import MongoUnitOfWork, UnitOfWork
 from app.repositories.complaint_repository import ComplaintRepository
 from app.repositories.counter_repository import CounterRepository
 from app.repositories.geocode_cache_repository import GeocodeCacheRepository
+from app.repositories.geocode_search_cache_repository import GeocodeSearchCacheRepository
 from app.repositories.idempotency_repository import IdempotencyRepository
 from app.repositories.notification_repository import NotificationRepository
 from app.repositories.outbox_repository import OutboxRepository
@@ -97,6 +98,8 @@ def get_geo_service(
             max_redirects=settings.maps_link_max_redirects,
             timeout_seconds=settings.maps_link_timeout_seconds,
         ),
+        search_cache=GeocodeSearchCacheRepository(db),
+        search_limit=settings.geo_search_max_results,
     )
 
 

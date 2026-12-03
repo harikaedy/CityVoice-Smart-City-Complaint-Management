@@ -78,6 +78,95 @@ def test_cache_key_rounds_to_four_decimals() -> None:
     assert cache_key(-0.00001, 0.0) == "0.0000,0.0000"
 
 
+# ------------------------------------------------------------------ search --
+
+
+async def test_search_returns_places_best_first(client, geocoder) -> None:
+    response = await client.get(f"{API}/geo/search", params={"q": "Saidapet"})
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "items": [
+            {
+                "lat": 13.0213,
+                "lng": 80.2231,
+                "areaName": "Saidapet, Chennai",
+                "displayName": "Saidapet, Chennai, Tamil Nadu, 600015, India",
+                "outsideTamilNadu": False,
+            },
+            {
+                "lat": 17.385,
+                "lng": 78.4867,
+                "areaName": "Hyderabad",
+                "displayName": "Hyderabad, Telangana, India",
+                "outsideTamilNadu": True,
+            },
+        ]
+    }
+    assert geocoder.search_calls == [("Saidapet", "en", 5)]
+
+
+async def test_search_cache_ignores_case_and_spacing(client, geocoder) -> None:
+    first = await client.get(f"{API}/geo/search", params={"q": "Jones Road  Saidapet"})
+    second = await client.get(f"{API}/geo/search", params={"q": "  jones road saidapet "})
+    assert first.status_code == second.status_code == 200
+    assert second.json() == first.json()
+    assert len(geocoder.search_calls) == 1
+    assert geocoder.search_calls[0][0] == "Jones Road Saidapet"  # whitespace collapsed
+
+
+async def test_search_language_is_passed_and_cached_separately(client, geocoder) -> None:
+    await client.get(f"{API}/geo/search", params={"q": "Saidapet", "lang": "ta"})
+    await client.get(f"{API}/geo/search", params={"q": "Saidapet", "lang": "en"})
+    assert [call[1] for call in geocoder.search_calls] == ["ta", "en"]
+
+
+async def test_search_skips_unusable_and_duplicate_entries(client, geocoder) -> None:
+    geocoder.search_answer = [
+        {"lat": "not-a-number", "lon": "80.2"},
+        {"display_name": "no coordinates"},
+        {"lat": "95", "lon": "80"},  # out of range
+        {"lat": "13.0827", "lon": "80.2707", "display_name": "Chennai, Tamil Nadu, India"},
+        {"lat": "13.08271", "lon": "80.27069", "display_name": "Chennai (duplicate)"},
+    ]
+    response = await client.get(f"{API}/geo/search", params={"q": "Chennai"})
+    items = response.json()["items"]
+    assert len(items) == 1
+    # No address details: the first part of display_name becomes the area name.
+    assert items[0]["areaName"] == "Chennai"
+
+
+async def test_search_outage_is_503_and_not_cached(client, geocoder) -> None:
+    geocoder.fail = True
+    response = await client.get(f"{API}/geo/search", params={"q": "Saidapet"})
+    assert response.status_code == 503
+    assert response.json()["code"] == "GEOCODING_UNAVAILABLE"
+    geocoder.fail = False
+    response = await client.get(f"{API}/geo/search", params={"q": "Saidapet"})
+    assert response.status_code == 200
+    assert len(geocoder.search_calls) == 2
+
+
+@pytest.mark.parametrize("params", [{"q": "ab"}, {}, {"q": "Saidapet", "lang": "fr"}, {"q": "x" * 201}])
+async def test_search_validates_input(client, params) -> None:
+    response = await client.get(f"{API}/geo/search", params=params)
+    assert response.status_code == 422
+
+
+async def test_search_blank_query_returns_no_items(client, geocoder) -> None:
+    response = await client.get(f"{API}/geo/search", params={"q": "     "})
+    assert response.status_code == 200
+    assert response.json() == {"items": []}
+    assert geocoder.search_calls == []
+
+
+async def test_search_is_rate_limited_with_other_geo_calls(client, settings) -> None:
+    settings.rate_limit_geo_per_day = 1
+    assert (await client.get(f"{API}/geo/search", params={"q": "Saidapet"})).status_code == 200
+    blocked = await client.get(f"{API}/geo/search", params={"q": "Velachery"})
+    assert blocked.status_code == 429
+    assert blocked.json()["code"] == "RATE_LIMITED"
+
+
 # ------------------------------------------------------------ device + limits --
 
 

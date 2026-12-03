@@ -49,11 +49,34 @@ class FakeGeocoder:
             },
         }
 
+        self.search_calls: list[tuple[str, str, int]] = []
+        self.search_answer: list[dict[str, Any]] = [
+            {
+                "lat": "13.0213",
+                "lon": "80.2231",
+                "display_name": "Saidapet, Chennai, Tamil Nadu, 600015, India",
+                "address": {"suburb": "Saidapet", "city": "Chennai", "state": "Tamil Nadu"},
+            },
+            {
+                # Well outside the Tamil Nadu bounding box (Bengaluru is inside it).
+                "lat": "17.3850",
+                "lon": "78.4867",
+                "display_name": "Hyderabad, Telangana, India",
+                "address": {"city": "Hyderabad", "state": "Telangana"},
+            },
+        ]
+
     async def reverse(self, lat: float, lng: float) -> dict[str, Any]:
         self.calls.append((lat, lng))
         if self.fail:
             raise GeocodingUnavailableError("geocoder down (test)")
         return self.answer
+
+    async def search(self, query: str, lang: str, limit: int) -> list[dict[str, Any]]:
+        self.search_calls.append((query, lang, limit))
+        if self.fail:
+            raise GeocodingUnavailableError("geocoder down (test)")
+        return self.search_answer
 
 
 class FakeRedirects:

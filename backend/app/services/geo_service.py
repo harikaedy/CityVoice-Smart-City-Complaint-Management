@@ -24,8 +24,21 @@ from app.core.clock import Clock, utcnow
 from app.core.config import Settings
 from app.core.errors import GeocodingUnavailableError
 from app.repositories.geocode_cache_repository import GeocodeCacheRepository, cache_key
-from app.schemas.geo import GeocodeCacheDocument, MapsLinkRead, Place, ReverseGeocodeRead
-from app.services.maps_link import MapsLinkResolver, is_outside_tamil_nadu
+from app.repositories.geocode_search_cache_repository import (
+    GeocodeSearchCacheRepository,
+    normalise_query,
+    search_cache_key,
+)
+from app.schemas.geo import (
+    GeocodeCacheDocument,
+    GeocodeSearchCacheDocument,
+    MapsLinkRead,
+    Place,
+    PlaceSearchRead,
+    PlaceSearchResult,
+    ReverseGeocodeRead,
+)
+from app.services.maps_link import TAMIL_NADU_BOUNDS, MapsLinkResolver, is_outside_tamil_nadu
 
 logger = logging.getLogger(__name__)
 
@@ -38,12 +51,23 @@ class Geocoder(Protocol):
         """Nominatim's jsonv2 reverse answer; raises `GeocodingUnavailableError`."""
         ...
 
+    async def search(self, query: str, lang: str, limit: int) -> list[dict[str, Any]]:
+        """Nominatim's jsonv2 search answer; raises `GeocodingUnavailableError`."""
+        ...
+
+
+# Nominatim viewbox is "west,north,east,south"; bounded=0 *prefers* Tamil Nadu
+# without excluding the rest of India.
+_TN_SOUTH, _TN_NORTH, _TN_WEST, _TN_EAST = TAMIL_NADU_BOUNDS
+_TN_VIEWBOX = f"{_TN_WEST},{_TN_NORTH},{_TN_EAST},{_TN_SOUTH}"
+
 
 class NominatimClient:
     """Process-wide Nominatim client: one instance per process (see deps)."""
 
     def __init__(self, settings: Settings) -> None:
         self._url = settings.nominatim_url
+        self._search_url = settings.nominatim_search_url
         self._user_agent = settings.nominatim_user_agent
         self._timeout = settings.nominatim_timeout_seconds
         self._interval = settings.nominatim_min_interval_seconds
@@ -84,6 +108,34 @@ class NominatimClient:
             raise GeocodingUnavailableError("Location lookup returned an unexpected answer")
         return data
 
+    async def search(self, query: str, lang: str, limit: int) -> list[dict[str, Any]]:
+        await self._throttle()  # shares the 1 request/second slot with reverse()
+        params: dict[str, str | int] = {
+            "format": "jsonv2",
+            "q": query,
+            "limit": limit,
+            "addressdetails": 1,
+            "countrycodes": "in",
+            "viewbox": _TN_VIEWBOX,
+            "bounded": 0,
+            "accept-language": lang,
+        }
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._timeout, headers={"User-Agent": self._user_agent}
+            ) as client:
+                response = await client.get(self._search_url, params=params)
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.warning("nominatim search failed error=%s", type(exc).__name__)
+            raise GeocodingUnavailableError(
+                "Place search is unavailable right now; drop the pin on the map instead"
+            ) from None
+        if not isinstance(data, list):
+            raise GeocodingUnavailableError("Place search returned an unexpected answer")
+        return data
+
 
 def _first(address: dict[str, Any], fields: tuple[str, ...]) -> str | None:
     for name in fields:
@@ -120,12 +172,63 @@ class GeoService:
         cache: GeocodeCacheRepository,
         geocoder: Geocoder,
         resolver: MapsLinkResolver | None = None,
+        search_cache: GeocodeSearchCacheRepository | None = None,
+        search_limit: int = 5,
         clock: Clock = utcnow,
     ) -> None:
         self._cache = cache
         self._geocoder = geocoder
         self._resolver = resolver
+        self._search_cache = search_cache
+        self._search_limit = search_limit
         self._clock = clock
+
+    async def search(self, query: str, lang: str) -> PlaceSearchRead:
+        """Places matching `query` (best first), cached per language and query.
+
+        Raises `GeocodingUnavailableError` when Nominatim doesn't answer
+        (failures are not cached). Unusable entries in the answer are skipped."""
+        if self._search_cache is None:  # pragma: no cover - always wired in deps
+            raise RuntimeError("GeoService was built without a search cache")
+        text = normalise_query(query)
+        key = search_cache_key(text, lang)
+        cached = await self._search_cache.get(key)
+        if cached is not None:
+            return PlaceSearchRead(items=cached.items)
+
+        items: list[PlaceSearchResult] = []
+        seen: set[str] = set()
+        for entry in await self._geocoder.search(text, lang, self._search_limit):
+            try:
+                lat, lng = float(entry["lat"]), float(entry["lon"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+                continue
+            point = cache_key(lat, lng)
+            if point in seen:
+                continue
+            seen.add(point)
+            # place_from_nominatim needs an address block; search answers may
+            # lack one, so take display_name from the entry itself.
+            place = place_from_nominatim(entry)
+            raw_display = entry.get("display_name")
+            display = raw_display.strip() if isinstance(raw_display, str) else ""
+            area = place.area_name or display.split(",")[0].strip() or coordinates_label(lat, lng)
+            items.append(
+                PlaceSearchResult(
+                    lat=lat,
+                    lng=lng,
+                    area_name=area,
+                    display_name=display or area,
+                    outside_tamil_nadu=is_outside_tamil_nadu(lat, lng),
+                )
+            )
+
+        await self._search_cache.put(
+            key, GeocodeSearchCacheDocument(items=items, created_at=self._clock())
+        )
+        return PlaceSearchRead(items=items)
 
     async def lookup(self, lat: float, lng: float) -> Place:
         """Cached place for a point; calls Nominatim on a miss.

@@ -108,7 +108,16 @@
       "noPin": "No pin yet. Tap the map.",
       "lookingUp": "Looking up the area…",
       "noName": "Couldn't name this spot. You can type it after.",
-      "confirm": "Use this spot"
+      "confirm": "Use this spot",
+      "searchLabel": "Search for a place",
+      "searchPlaceholder": "Search a street, area or landmark",
+      "searchButton": "Search",
+      "searching": "Searching…",
+      "searchTooShort": "Type at least {{min}} letters to search.",
+      "searchFailed": "Search isn't available right now. Drop the pin on the map instead.",
+      "noResults": "No places found. Try a nearby landmark or area name.",
+      "resultsLabel": "Search results",
+      "outsideTamilNadu": "Outside Tamil Nadu"
     },
     "link": {
       "button": "Paste Maps link",

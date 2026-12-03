@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Crosshair, Loader2, MapPin } from 'lucide-react'
+import { Crosshair, Loader2, MapPin, Search } from 'lucide-react'
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
-import { reverseGeocode } from '@/api/client.js'
+import { reverseGeocode, searchPlaces } from '@/api/client.js'
+import { currentLanguage } from '@/i18n/index.js'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Drawer,
   DrawerContent,
@@ -17,6 +19,8 @@ import { MAP_THEME_CLASSES, OSM_ATTRIBUTION, OSM_TILE_URL } from './leaflet-setu
 import { CHENNAI, formatCoordinates, geolocationGranted, getCurrentPosition } from './location-utils.js'
 
 const GEOCODE_DELAY_MS = 700 // a dragged pin settles before we ask (Nominatim: 1 req/s)
+const SEARCH_MIN_CHARS = 3
+const SEARCH_ZOOM = 17
 
 /** Tap/click drops the pin; keeps Leaflet sized to the sheet as it animates in. */
 function MapBehaviour({ onPick }) {
@@ -82,11 +86,46 @@ export default function MapPickerSheet({ open, onOpenChange, initial, onPick }) 
   const [geo, setGeo] = useState(() => ({ status: initial ? 'loading' : 'idle', areaName: null }))
   const mapRef = useRef(null)
   const seqRef = useRef(0)
+  // A search result already carries its area name: skip the reverse lookup once.
+  const knownNameRef = useRef(null)
+
+  // Place search — on submit only (Nominatim forbids search-as-you-type).
+  const [query, setQuery] = useState('')
+  // idle | short | loading | done | failed | limited
+  const [search, setSearch] = useState({ status: 'idle', items: [] })
+  const searchSeqRef = useRef(0)
 
   const setPin = useCallback((next) => {
     setPinState(next)
     setGeo({ status: 'loading', areaName: null })
   }, [])
+
+  const runSearch = (event) => {
+    event.preventDefault()
+    const q = query.trim()
+    if (q.length < SEARCH_MIN_CHARS) {
+      setSearch({ status: 'short', items: [] })
+      return
+    }
+    const seq = ++searchSeqRef.current
+    setSearch({ status: 'loading', items: [] })
+    searchPlaces(q, { lang: currentLanguage() })
+      .then((res) => {
+        if (seq === searchSeqRef.current) setSearch({ status: 'done', items: res?.items ?? [] })
+      })
+      .catch((err) => {
+        if (seq === searchSeqRef.current)
+          setSearch({ status: err?.status === 429 ? 'limited' : 'failed', items: [] })
+      })
+  }
+
+  const chooseResult = (item) => {
+    knownNameRef.current = item.areaName
+    setPinState({ lat: item.lat, lng: item.lng })
+    setGeo({ status: 'ok', areaName: item.areaName })
+    setSearch({ status: 'idle', items: [] })
+    mapRef.current?.setView([item.lat, item.lng], SEARCH_ZOOM)
+  }
 
   // Centre on GPS if the user already allowed it (never prompt just for opening the map).
   useEffect(() => {
@@ -109,6 +148,10 @@ export default function MapPickerSheet({ open, onOpenChange, initial, onPick }) 
   useEffect(() => {
     if (!pin) return undefined
     const seq = ++seqRef.current
+    if (knownNameRef.current !== null) {
+      knownNameRef.current = null // picked from search: name already known
+      return undefined
+    }
     const timer = setTimeout(() => {
       reverseGeocode(pin.lat, pin.lng)
         .then((res) => {
@@ -151,6 +194,87 @@ export default function MapPickerSheet({ open, onOpenChange, initial, onPick }) 
         </DrawerHeader>
 
         <div className="px-4">
+          <form role="search" onSubmit={runSearch} className="mb-2 flex gap-2" data-vaul-no-drag="">
+            <label htmlFor="cv-map-search" className="sr-only">
+              {t('location.map.searchLabel')}
+            </label>
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <Input
+                id="cv-map-search"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && search.items.length) {
+                    event.stopPropagation() // close the results, not the sheet
+                    setSearch({ status: 'idle', items: [] })
+                  }
+                }}
+                placeholder={t('location.map.searchPlaceholder')}
+                autoComplete="off"
+                enterKeyHint="search"
+                maxLength={200}
+                className="h-11 pl-9 sm:h-9"
+              />
+            </div>
+            <Button type="submit" variant="soft" className="h-11 sm:h-9" disabled={search.status === 'loading'}>
+              {search.status === 'loading' ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Search aria-hidden="true" />
+              )}
+              <span className="max-sm:sr-only">{t('location.map.searchButton')}</span>
+            </Button>
+          </form>
+
+          <div aria-live="polite" className="mb-2 empty:mb-0">
+            {search.status === 'short' && (
+              <p className="text-sm text-muted-foreground">
+                {t('location.map.searchTooShort', { min: SEARCH_MIN_CHARS })}
+              </p>
+            )}
+            {search.status === 'loading' && (
+              <p className="text-sm text-muted-foreground">{t('location.map.searching')}</p>
+            )}
+            {search.status === 'failed' && (
+              <p className="text-sm text-muted-foreground">{t('location.map.searchFailed')}</p>
+            )}
+            {search.status === 'limited' && (
+              <p className="text-sm text-muted-foreground">{t('location.errors.rateLimited')}</p>
+            )}
+            {search.status === 'done' && search.items.length === 0 && (
+              <p className="text-sm text-muted-foreground">{t('location.map.noResults')}</p>
+            )}
+            {search.items.length > 0 && (
+              <ul
+                data-vaul-no-drag=""
+                aria-label={t('location.map.resultsLabel')}
+                className="max-h-48 overflow-y-auto rounded-xl border bg-card shadow-card"
+              >
+                {search.items.map((item) => (
+                  <li key={`${item.lat},${item.lng}`} className="border-b last:border-b-0">
+                    <button
+                      type="button"
+                      onClick={() => chooseResult(item)}
+                      className="flex min-h-11 w-full flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                    >
+                      <span className="text-sm font-medium">{item.areaName}</span>
+                      <span className="line-clamp-1 text-xs text-muted-foreground">{item.displayName}</span>
+                      {item.outsideTamilNadu && (
+                        <span className="text-xs text-warning-text">{t('location.map.outsideTamilNadu')}</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {/* data-vaul-no-drag: panning the map must not drag the sheet closed. */}
           <div
             data-vaul-no-drag=""

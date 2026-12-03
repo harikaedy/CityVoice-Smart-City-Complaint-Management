@@ -26,6 +26,7 @@ IDEMPOTENCY_KEYS = "idempotency_keys"
 RATE_LIMITS = "rate_limits"
 TRIAGE_PREVIEWS = "triage_previews"
 GEOCODE_CACHE = "geocode_cache"
+GEOCODE_SEARCH_CACHE = "geocode_search_cache"
 NOTIFICATIONS = "notifications"
 SHARE_LINKS = "share_links"
 
@@ -119,6 +120,7 @@ def _settings_indexes(settings: Settings) -> dict[str, tuple[list[IndexModel], i
             preview_ttl,
         ),
         GEOCODE_CACHE: ([_created_at_ttl(geocode_ttl)], geocode_ttl),
+        GEOCODE_SEARCH_CACHE: ([_created_at_ttl(geocode_ttl)], geocode_ttl),
         NOTIFICATIONS: (
             [
                 # Idempotency: one notification per (event, recipient).

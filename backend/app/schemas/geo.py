@@ -1,4 +1,6 @@
-"""Reverse geocoding and Google Maps link parsing."""
+"""Reverse geocoding, place search and Google Maps link parsing."""
+
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -43,3 +45,29 @@ class MapsLinkRead(ReverseGeocodeRead):
     outsideTamilNadu}`. Outside Tamil Nadu is a soft warning, not an error."""
 
     outside_tamil_nadu: bool
+
+
+SearchLanguage = Literal["en", "ta"]
+
+
+class PlaceSearchResult(CamelModel):
+    """One place from `GET /api/v1/geo/search`."""
+
+    lat: float
+    lng: float
+    area_name: str
+    display_name: str
+    outside_tamil_nadu: bool
+
+
+class PlaceSearchRead(CamelModel):
+    """`GET /api/v1/geo/search?q=&lang=` → `{items}` (best match first, may be empty)."""
+
+    items: list[PlaceSearchResult]
+
+
+class GeocodeSearchCacheDocument(CamelModel):
+    """A document in `geocode_search_cache`, keyed by `_id` = "lang:normalised query"."""
+
+    items: list[PlaceSearchResult]
+    created_at: UtcDatetime
