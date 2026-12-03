@@ -183,6 +183,70 @@
     "revokeBody": "Anyone with the old link will no longer see this complaint. You can create a new link later.",
     "revokeConfirm": "Revoke"
   },
+    "complaintsPage": {
+      "title": "Complaints",
+      "lead": "Every public complaint in the city. Filter and sort them, or see the ones near you.",
+      "tabs": {
+        "label": "Show complaints",
+        "all": "All",
+        "near": "Near me"
+      },
+      "filters": {
+        "label": "Filters",
+        "button": "Filters",
+        "status": "Status",
+        "urgency": "Urgency",
+        "category": "Category",
+        "department": "Department",
+        "area": "Area",
+        "areaPlaceholder": "Area or street",
+        "from": "From",
+        "to": "To",
+        "sort": "Sort by",
+        "radius": "Within",
+        "any": "Any",
+        "clear": "Clear filters"
+      },
+      "sort": {
+        "newest": "Newest first",
+        "oldest": "Oldest first",
+        "urgency": "Most urgent first",
+        "status": "By status",
+        "distance": "Nearest first"
+      },
+      "radius": {
+        "option": "{{km}} km"
+      },
+      "near": {
+        "label": "Near me",
+        "prompt": "Share your location to see complaints close to you.",
+        "locate": "Use my location",
+        "ready": "Showing complaints within {{km}} km of you",
+        "change": "Update location",
+        "retry": "Try again",
+        "needsLocation": "Share your location to see complaints close to you."
+      },
+      "count_one": "{{count}} complaint",
+      "count_other": "{{count}} complaints",
+      "loadMore": "Load more",
+      "loadingMore": "Loading…",
+      "moreError": "Couldn't load more. Try again.",
+      "error": "We couldn't load complaints right now.",
+      "empty": {
+        "title": "No complaints yet",
+        "body": "New complaints will show up here.",
+        "filteredTitle": "No matches",
+        "filteredBody": "Nothing matches these filters. Try changing or clearing them.",
+        "nearTitle": "Nothing nearby",
+        "nearBody": "No complaints within {{km}} km of you. Try a wider radius."
+      },
+      "invalidRange": "The “From” date is after the “To” date.",
+      "card": {
+        "notShared": "Location not shared",
+        "distance": "{{km}} km away",
+        "areaMissing": "Area not recorded"
+      }
+    },
   "mine": {
     "title": "My complaints",
     "lead": "Everything you've reported, newest first.",
