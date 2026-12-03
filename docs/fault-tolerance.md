@@ -39,8 +39,9 @@ Companion to [`design.md`](./design.md) and [`backend-architecture.md`](./backen
 - [x] ✅ Timeout (`TRIAGE_TIMEOUT_SECONDS=8`) so a hung call can't block a request forever
 - [x] ✅ Safe fallback (*General / Low*), so submission never fails because of AI
 - [x] ✅ Output validated against a fixed taxonomy; unknown categories coerced
-- [ ] ⬜ **P0 · S** Record triage provenance on every complaint: `triage: { source: "ai" | "fallback", model, attempts, triagedAt }`. Without it, fallback complaints are indistinguishable from real AI results.
-- [ ] ⬜ **P0 · M** **Deferred re-triage via the outbox.** On fallback, write a `complaint.triage_requested` event in the same transaction. A handler retries Mistral with the existing backoff and updates category/department/urgency when it succeeds, appending to `statusHistory`-style `triageHistory`. The UI shows an "AI triage pending" badge until then.
+- [x] ✅ **P0 · S** Record triage provenance on every complaint: `triage: { source: "ai" | "fallback", pending, attempts, updatedAt }`. Old and seeded complaints read as `ai`.
+- [x] ✅ **P0 · M** **Deferred re-triage via the outbox.** On fallback, a `complaint.triage_requested` event is written in the same transaction. `RetriageHandler` retries Mistral with the relay's backoff (`RETRIAGE_MAX_ATTEMPTS`, default 20 ≈ 1 h) and updates category/department/urgency through a compare-and-set that never touches status. On the final attempt it settles as `fallback`. The UI shows an "AI triage pending" badge, and Track re-checks every 15 s.
+  - ⚠️ Known gap: a worker crash *during* the final delivery dead-letters the event, so the complaint stays pending. This is covered by the dead-letter replay TODO in §2.3.
 - [ ] ⬜ **P1 · S** **Circuit breaker** around Mistral (open after e.g. 5 consecutive failures, half-open probe after 30 s). While open, skip the call instantly. Requests drop from an 8 s wait to ~0 s during an outage.
 - [ ] ⬜ **P1 · S** Classify errors: retry `429`/`5xx`/timeouts (with jitter, inside the time budget); **don't** retry `401`/`402`/`400` (config/billing problems), and alert on those instead.
 - [ ] ⬜ **P1 · M** Second-level fallback: a lightweight **keyword/rule classifier** (e.g. "sewage", "கழிவுநீர்" → Drainage & Sewage) used when the breaker is open, which beats *General / Low* for most complaints.
@@ -83,7 +84,11 @@ Companion to [`design.md`](./design.md) and [`backend-architecture.md`](./backen
 - [x] ✅ Stateless API (session in a signed cookie, no in-memory state)
 - [x] ✅ Central exception handlers → consistent `{detail, code}`; no stack traces to clients
 - [x] ✅ Liveness `/health` vs readiness `/api/v1/health/ready`
-- [ ] ⬜ **P0 · M** **Idempotency key on `POST /complaints`**: the client sends `Idempotency-Key: <uuid>`; the server stores it with a unique index (TTL 24 h) and returns the original complaint on a repeat. Removes duplicate complaints on retry (F8).
+- [x] ✅ **P0 · M** **Idempotency key on `POST /complaints`**:
+  - The client sends `Idempotency-Key`.
+  - The server stores `(ownerId, key, requestHash)` in `idempotency_keys`, with a unique index and a TTL of `IDEMPOTENCY_TTL_HOURS`, written in the same transaction as the complaint.
+  - A repeat returns the original with `200` + `Idempotent-Replayed: true`; reusing a key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`; a malformed key returns `422`.
+  - The lookup runs before triage, so a retry costs no AI call (F8).
 - [ ] ⬜ **P0 · S** **Fail fast in production when `SESSION_SECRET` is missing** (`ENV=production`). A random per-process secret breaks multi-instance sessions (F11).
 - [ ] ⬜ **P1 · M** **Rate limiting** per IP and per user: stricter on `POST /complaints`, `/auth/google`, `/auth/dev-login`; returns `429` with `Retry-After`.
 - [ ] ⬜ **P1 · S** Request body size limit and per-request timeout middleware.
@@ -115,8 +120,8 @@ Companion to [`design.md`](./design.md) and [`backend-architecture.md`](./backen
 - [x] ✅ Optimistic status update with revert on failure; auto-refresh paused during updates
 - [x] ✅ Admin bundle lazy-loaded (a chart failure can't break citizen pages)
 - [ ] ⬜ **P0 · S** **React error boundaries** around the dashboard widgets (KPIs, each chart, table) and each route, so one crash shows a "this section failed, retry" card instead of a blank page.
-- [ ] ⬜ **P0 · S** **Draft preservation**: auto-save the Submit form to `sessionStorage`, restore it after re-login, and clear it on success.
-- [ ] ⬜ **P0 · S** Generate and send the **Idempotency-Key** per submit attempt (pairs with 2.4).
+- [x] ✅ **P0 · S** **Draft preservation**: the Submit form auto-saves to `sessionStorage` (`cv:submit-draft`), is restored after a reload or re-sign-in, and is cleared on success.
+- [x] ✅ **P0 · S** **Idempotency-Key** per submission: reused when the same content is retried (stored with the draft, so it survives a reload), and a new key when the content changes or after success (pairs with 2.4).
 - [ ] ⬜ **P1 · S** Retry **idempotent GETs only** with backoff + jitter (max 3) on network errors / 502 / 503; never auto-retry POST without an idempotency key.
 - [ ] ⬜ **P1 · S** Lazy-chunk failure: retry `import()` once, then show "a new version is available, reload".
 - [ ] ⬜ **P1 · S** Global "service degraded" banner driven by `/health/ready` (e.g. "AI triage is delayed; complaints are still being saved").
