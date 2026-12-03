@@ -1,18 +1,17 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import { AuthProvider } from './components/auth/AuthProvider.jsx'
-import './styles/tokens.css'
+import '@/i18n/index.js' // initialise i18next before anything renders
+import { AppProviders } from '@/app/AppProviders.jsx'
 import './index.css'
 import App from './App.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
-      {/* Inside the router: signOut() navigates home. */}
-      <AuthProvider>
+      <AppProviders>
         <App />
-      </AuthProvider>
+      </AppProviders>
     </BrowserRouter>
   </StrictMode>,
 )
