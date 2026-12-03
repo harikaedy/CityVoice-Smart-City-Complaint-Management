@@ -2,10 +2,13 @@
 
 import json
 from functools import lru_cache
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# Shared HS256 key length floor for production (48 random url-safe bytes ≈ 64 chars).
+MIN_PRODUCTION_SESSION_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -17,6 +20,9 @@ class Settings(BaseSettings):
 
     app_name: str = "CityVoice API"
     log_level: str = "INFO"
+    # "production" turns unsafe configuration into a startup error instead of
+    # a warning (see `_production_guards`). Development stays forgiving.
+    environment: Literal["development", "production"] = "development"
 
     # MongoDB
     mongodb_uri: str = "mongodb://localhost:27017"
@@ -43,7 +49,8 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     # Emails that get the `admin` role at login. JSON list or comma-separated.
     admin_emails: Annotated[list[str], NoDecode] = []
-    # HS256 key for session JWTs. When unset, a random per-process key is
+    # HS256 key for session JWTs. Required in production, and every API instance
+    # must share it. In development, when unset, a random per-process key is
     # generated at startup (see `app.core.security`), so sessions reset on restart.
     session_secret: str | None = None
     session_ttl_hours: int = Field(default=8, ge=1, le=24 * 30)
@@ -73,6 +80,34 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("environment", mode="before")
+    @classmethod
+    def _normalize_environment(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _production_guards(self) -> "Settings":
+        """Fail fast on configuration that is only tolerable in development.
+
+        A missing SESSION_SECRET makes each process invent its own key, so with
+        more than one API instance users are randomly signed out (fault F11 in
+        docs/fault-tolerance.md). Dev-login lets anyone sign in as any email.
+        """
+        if self.environment != "production":
+            return self
+        problems: list[str] = []
+        if not self.session_secret:
+            problems.append("SESSION_SECRET must be set and shared by every API instance")
+        elif len(self.session_secret) < MIN_PRODUCTION_SESSION_SECRET_LENGTH:
+            problems.append(
+                f"SESSION_SECRET must be at least {MIN_PRODUCTION_SESSION_SECRET_LENGTH} characters"
+            )
+        if self.auth_dev_login:
+            problems.append("AUTH_DEV_LOGIN must be false")
+        if problems:
+            raise ValueError("Refusing to start with ENVIRONMENT=production: " + "; ".join(problems))
+        return self
 
 
 def _split_list(value: Any) -> Any:

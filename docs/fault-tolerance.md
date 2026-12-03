@@ -84,7 +84,7 @@ Companion to [`design.md`](./design.md) and [`backend-architecture.md`](./backen
 - [x] ✅ Central exception handlers → consistent `{detail, code}`; no stack traces to clients
 - [x] ✅ Liveness `/health` vs readiness `/api/v1/health/ready`
 - [ ] ⬜ **P0 · M** **Idempotency key on `POST /complaints`**: the client sends `Idempotency-Key: <uuid>`; the server stores it with a unique index (TTL 24 h) and returns the original complaint on a repeat. Removes duplicate complaints on retry (F8).
-- [ ] ⬜ **P0 · S** **Fail fast in production when `SESSION_SECRET` is missing** (`ENV=production`). A random per-process secret breaks multi-instance sessions (F11).
+- [x] ✅ **P0 · S** **Fail fast in production when `SESSION_SECRET` is missing**: `ENVIRONMENT=production` refuses to start without a shared secret of at least 32 characters, or with `AUTH_DEV_LOGIN=true`. A random per-process secret breaks multi-instance sessions (F11).
 - [ ] ⬜ **P1 · M** **Rate limiting** per IP and per user: stricter on `POST /complaints`, `/auth/google`, `/auth/dev-login`; returns `429` with `Retry-After`.
 - [ ] ⬜ **P1 · S** Request body size limit and per-request timeout middleware.
 - [ ] ⬜ **P1 · S** **Correlation ID** middleware (`X-Request-ID`), included in every log line and copied into outbox events, so one complaint can be traced end to end.
