@@ -2,7 +2,7 @@
 
 > Report a civic issue in your own words, in Tamil or English, and AI sends it to the right department in seconds.
 
-CityVoice is a public complaint platform for cities. Citizens describe a problem the way they'd tell a neighbour. Mistral AI then **triages it instantly**: it picks the category, routes the complaint to the owning department, scores urgency, and writes a one-line summary. Officers work from a live dashboard with KPIs, analytics, and a status workflow.
+CityVoice is a public complaint platform for cities. Citizens describe a problem the way they'd tell a neighbour. AI (Groq, with Gemini and Mistral as automatic fallbacks) then **triages it instantly**: it picks the category, routes the complaint to the owning department, scores urgency, and writes a one-line summary. Officers work from a live dashboard with KPIs, analytics, and a status workflow.
 
 Built for **NIRAL Hackathon 2026**, problem statement **N-SG-12 (Smart Public Complaint Management)**.
 
@@ -31,7 +31,8 @@ City complaint desks are slow because people sort thousands of tickets by hand. 
 - 🧱 Layered FastAPI backend: `api/v1 → services → repositories`, with pydantic schemas at every boundary
 - 📬 **Transactional outbox**: every state change and its domain event commit in one MongoDB transaction, and a lease-based relay delivers events to idempotent handlers (audit log, notifications) with retries and a dead-letter state
 - 🛡️ Owner-scoped access. Citizens can't see each other's complaints, and admins come from an email allowlist.
-- 🧯 AI fail-safe: if Mistral is slow or down, the complaint is still saved and falls back to *General / Low*
+- 🔁 **Multi-provider AI**: Groq → Gemini → Mistral by default, configured in `backend/ai_providers.json`. Add, remove or reorder providers without code or a restart.
+- 🧯 AI fail-safe: if every provider is slow or down, the complaint is still saved as *General / Low*, marked "AI triage pending", and re-triaged automatically
 
 ## Architecture
 
@@ -42,7 +43,7 @@ flowchart LR
     Officer[Officer browser] -- /api/v1 --> Proxy
     Proxy --> API[FastAPI :8001]
     API -- verify ID token --> GIS
-    API -- triage --> Mistral[Mistral AI]
+    API -- triage --> AI["AI providers<br/>Groq → Gemini → Mistral"]
     API -- "one transaction: complaint + outbox event" --> DB[(MongoDB Atlas)]
     Relay[Outbox relay / workers] -- claim + dispatch --> DB
     Relay --> Handlers[Audit log · Notifications]
@@ -61,7 +62,7 @@ Full write-up: [`docs/backend-architecture.md`](docs/backend-architecture.md)
 | Frontend | React 19 + Vite, React Router, Recharts, plain CSS with design tokens |
 | Backend | FastAPI, Pydantic v2, Motor (async MongoDB) |
 | Database | MongoDB Atlas (replica set, so multi-document transactions work) |
-| AI | Mistral API (`mistral-small-latest`, JSON mode) |
+| AI | Configurable provider chain over OpenAI-compatible APIs: Groq (`openai/gpt-oss-20b`), Google Gemini (`gemini-flash-lite-latest`), Mistral (`mistral-small-latest`); JSON mode |
 | Auth | Google Identity Services, with ID-token verification on the server and an httpOnly JWT session cookie |
 
 ## Project structure
@@ -90,7 +91,10 @@ docs/                # design, feature backlog, architecture, implementation pla
 ### Prerequisites
 - Python **3.12+** and Node.js **20.19+** (22 LTS recommended)
 - A **MongoDB Atlas** cluster (the free tier works and is a replica set, so transactions work)
-- A **Mistral API key** with an active plan ([console.mistral.ai](https://console.mistral.ai))
+- At least one **AI provider key**. All have free tiers with no card:
+  - [Groq](https://console.groq.com/keys) (recommended)
+  - [Google Gemini](https://aistudio.google.com/apikey)
+  - [Mistral](https://console.mistral.ai), on the "Experiment" plan with phone verification
 - A **Google OAuth Client ID** (Web application) with `http://localhost:5173` as an authorized JavaScript origin
 
 ### 1. Backend
@@ -123,7 +127,7 @@ The dev server proxies `/api/*` to `http://localhost:8001`. To change that, set 
 |----------|:---:|-------------|
 | `MONGODB_URI` | ✅ | Atlas connection string |
 | `DB_NAME` |  | Database name (default `cityvoice`) |
-| `MISTRAL_API_KEY` | ✅ | Mistral key. Without it, triage falls back to *General / Low*. |
+| `GROQ_API_KEY` · `GEMINI_API_KEY` · `MISTRAL_API_KEY` | ✅ at least one | AI provider keys. A provider without a key is skipped; with none, triage falls back to *General / Low*. |
 | `GOOGLE_CLIENT_ID` | ✅ | OAuth Web client ID (served to the frontend through `/api/v1/auth/config`) |
 | `ADMIN_EMAILS` | ✅ | Comma-separated emails that get the admin role at login |
 | `SESSION_SECRET` | ✅ | Long random string used to sign session tokens |
@@ -131,6 +135,22 @@ The dev server proxies `/api/*` to `http://localhost:8001`. To change that, set 
 | `AUTH_DEV_LOGIN` |  | Demo-only email sign-in. **Never enable in production.** |
 
 See [`backend/.env.example`](backend/.env.example) for the outbox and tuning options.
+
+### AI providers (`backend/ai_providers.json`)
+
+The providers are listed in priority order, and keys are referenced by **name** only. The keys themselves live in `.env`:
+
+```json
+{ "name": "groq",   "enabled": true, "baseUrl": "https://api.groq.com/openai/v1",
+  "model": "openai/gpt-oss-20b", "apiKeyEnv": "GROQ_API_KEY" }
+```
+
+Any OpenAI-compatible chat API works:
+- **Add a provider:** add an entry and put its key in `.env`.
+- **Pause a provider:** set `"enabled": false`.
+- **Change priority:** reorder the entries.
+
+The backend notices changes to either file on the next complaint, so **no restart is needed**. A provider that returns an auth or billing error (401/402/403/404) is skipped for 10 minutes. A broken file is ignored: the last good list keeps running. Details: [`docs/backend-architecture.md`](docs/backend-architecture.md#ai-triage-providers).
 
 ## API overview (`/api/v1`)
 

@@ -8,19 +8,40 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.config import Settings, get_settings
 from app.core.database import MongoManager, mongo
+from app.core.device import device_id_of
 from app.core.errors import ForbiddenError, InvalidIdempotencyKeyError, NotAuthenticatedError
 from app.core.security import decode_session_token
 from app.outbox.unit_of_work import MongoUnitOfWork, UnitOfWork
 from app.repositories.complaint_repository import ComplaintRepository
 from app.repositories.counter_repository import CounterRepository
+from app.repositories.geocode_cache_repository import GeocodeCacheRepository
+from app.repositories.geocode_search_cache_repository import GeocodeSearchCacheRepository
 from app.repositories.idempotency_repository import IdempotencyRepository
+from app.repositories.media_repository import MediaRepository
+from app.repositories.notification_repository import NotificationRepository
 from app.repositories.outbox_repository import OutboxRepository
+from app.repositories.rate_limit_repository import RateLimitRepository
+from app.repositories.share_link_repository import ShareLinkRepository
+from app.repositories.triage_preview_repository import TriagePreviewRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.idempotency import IDEMPOTENCY_KEY_HEADER, is_valid_idempotency_key
 from app.schemas.user import CurrentUser
 from app.services.auth_service import AuthService
 from app.services.complaint_service import ComplaintService
-from app.services.stats_service import StatsService
+from app.services.geo_service import Geocoder, GeoService, NominatimClient
+from app.services.image_store import (
+    CloudinaryImageStore,
+    ImageStore,
+    UnconfiguredImageStore,
+    cloudinary_credentials,
+)
+from app.services.maps_link import MapsLinkResolver, RedirectFetch, make_httpx_redirect_fetch
+from app.services.media_service import MediaService
+from app.services.notification_service import NotificationService
+from app.services.rate_limiter import RateBucket, RateLimiter
+from app.services.share_service import ShareService
+from app.services.stats_service import StatsService, public_stats_cache
+from app.services.triage_preview_service import TriagePreviewService
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
@@ -49,7 +70,60 @@ def get_uow(manager: MongoDep, settings: SettingsDep) -> UnitOfWork:
 UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 
 
-def get_complaint_service(db: DbDep, uow: UowDep, settings: SettingsDep) -> ComplaintService:
+_nominatim: NominatimClient | None = None
+
+
+def get_geocoder(settings: SettingsDep) -> Geocoder:
+    """One Nominatim client per process, so its 1 request/second spacing is
+    process-wide. Tests override this to stay offline."""
+    global _nominatim
+    if _nominatim is None:
+        _nominatim = NominatimClient(settings)
+    return _nominatim
+
+
+GeocoderDep = Annotated[Geocoder, Depends(get_geocoder)]
+
+
+def get_redirect_fetch(settings: SettingsDep) -> RedirectFetch:
+    """Fetches one hop of a Maps short link. Tests override this to stay offline."""
+    return make_httpx_redirect_fetch(
+        settings.maps_link_timeout_seconds, settings.nominatim_user_agent
+    )
+
+
+RedirectFetchDep = Annotated[RedirectFetch, Depends(get_redirect_fetch)]
+
+
+def get_geo_service(
+    db: DbDep, geocoder: GeocoderDep, fetch: RedirectFetchDep, settings: SettingsDep
+) -> GeoService:
+    return GeoService(
+        cache=GeocodeCacheRepository(db),
+        geocoder=geocoder,
+        resolver=MapsLinkResolver(
+            fetch,
+            max_redirects=settings.maps_link_max_redirects,
+            timeout_seconds=settings.maps_link_timeout_seconds,
+        ),
+        search_cache=GeocodeSearchCacheRepository(db),
+        search_limit=settings.geo_search_max_results,
+    )
+
+
+GeoServiceDep = Annotated[GeoService, Depends(get_geo_service)]
+
+
+def get_rate_limiter(db: DbDep, settings: SettingsDep) -> RateLimiter:
+    return RateLimiter.from_settings(RateLimitRepository(db), settings)
+
+
+RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
+
+
+def get_complaint_service(
+    db: DbDep, uow: UowDep, settings: SettingsDep, geo: GeoServiceDep
+) -> ComplaintService:
     return ComplaintService(
         complaints=ComplaintRepository(db),
         outbox=OutboxRepository(db),
@@ -57,11 +131,63 @@ def get_complaint_service(db: DbDep, uow: UowDep, settings: SettingsDep) -> Comp
         idempotency=IdempotencyRepository(db),
         uow=uow,
         settings=settings,
+        previews=TriagePreviewRepository(db),
+        geo=geo,
+        media=MediaRepository(db),
     )
 
 
-def get_stats_service(db: DbDep) -> StatsService:
-    return StatsService(ComplaintRepository(db))
+def get_image_store(settings: SettingsDep) -> ImageStore:
+    """Cloudinary when the three credentials are set, otherwise a store whose
+    uploads answer 503 MEDIA_NOT_CONFIGURED. Tests override this to stay offline."""
+    credentials = cloudinary_credentials(settings)
+    if credentials is None:
+        return UnconfiguredImageStore()
+    return CloudinaryImageStore(credentials)
+
+
+ImageStoreDep = Annotated[ImageStore, Depends(get_image_store)]
+
+
+def get_media_service(db: DbDep, store: ImageStoreDep, settings: SettingsDep) -> MediaService:
+    return MediaService(store=store, media=MediaRepository(db), settings=settings)
+
+
+def get_stats_service(db: DbDep, settings: SettingsDep) -> StatsService:
+    return StatsService(
+        ComplaintRepository(db),
+        public_cache=public_stats_cache,
+        public_cache_seconds=settings.public_stats_cache_seconds,
+    )
+
+
+def get_triage_preview_service(
+    db: DbDep, limiter: RateLimiterDep, settings: SettingsDep
+) -> TriagePreviewService:
+    return TriagePreviewService(
+        previews=TriagePreviewRepository(db), limiter=limiter, settings=settings
+    )
+
+
+def get_share_service(db: DbDep) -> ShareService:
+    return ShareService(complaints=ComplaintRepository(db), links=ShareLinkRepository(db))
+
+
+def get_notification_service(db: DbDep) -> NotificationService:
+    return NotificationService(NotificationRepository(db))
+
+
+TriagePreviewServiceDep = Annotated[TriagePreviewService, Depends(get_triage_preview_service)]
+ShareServiceDep = Annotated[ShareService, Depends(get_share_service)]
+NotificationServiceDep = Annotated[NotificationService, Depends(get_notification_service)]
+
+
+def get_device_id(request: Request) -> str:
+    """The `cv_did` device id (the middleware issues one on the first request)."""
+    return device_id_of(request)
+
+
+DeviceIdDep = Annotated[str, Depends(get_device_id)]
 
 
 def get_auth_service(db: DbDep, settings: SettingsDep) -> AuthService:
@@ -93,6 +219,7 @@ def get_idempotency_key(
 
 
 ComplaintServiceDep = Annotated[ComplaintService, Depends(get_complaint_service)]
+MediaServiceDep = Annotated[MediaService, Depends(get_media_service)]
 IdempotencyKeyDep = Annotated[str | None, Depends(get_idempotency_key)]
 StatsServiceDep = Annotated[StatsService, Depends(get_stats_service)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
@@ -134,3 +261,17 @@ async def require_admin(user: CurrentUserDep) -> CurrentUser:
 
 
 AdminUserDep = Annotated[CurrentUser, Depends(require_admin)]
+
+
+# --- Rate limiting -------------------------------------------------------------------
+
+
+async def limit_upload(limiter: RateLimiterDep, device_id: DeviceIdDep, user: CurrentUserDep) -> None:
+    """Counts a photo upload against the signed-in user; 429 when over the daily limit."""
+    await limiter.hit(RateBucket.UPLOAD, device_id=device_id, user_id=user.id)
+
+
+async def limit_geo(limiter: RateLimiterDep, device_id: DeviceIdDep, user: OptionalUserDep) -> None:
+    """Counts a geo request (per device, per user when signed in, global);
+    429 `RATE_LIMITED` with `Retry-After` when over a limit."""
+    await limiter.hit(RateBucket.GEO, device_id=device_id, user_id=user.id if user else None)

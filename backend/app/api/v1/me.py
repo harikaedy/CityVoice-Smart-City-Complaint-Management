@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import ComplaintServiceDep, CurrentUserDep
 from app.schemas.common import ErrorResponse, Page
-from app.schemas.complaint import ComplaintRead, PageParams
+from app.schemas.complaint import ComplaintRead, MyComplaintsParams
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -15,10 +15,10 @@ router = APIRouter(prefix="/me", tags=["me"])
     "/complaints",
     response_model=Page[ComplaintRead],
     responses={401: {"model": ErrorResponse, "description": "NOT_AUTHENTICATED"}},
-    summary="My complaints, newest first",
+    summary="My complaints, newest first (optional status filter; 'Open' = not resolved)",
 )
 async def list_my_complaints(
-    page: Annotated[PageParams, Query()],
+    page: Annotated[MyComplaintsParams, Query()],
     user: CurrentUserDep,
     service: ComplaintServiceDep,
 ) -> Page[ComplaintRead]:

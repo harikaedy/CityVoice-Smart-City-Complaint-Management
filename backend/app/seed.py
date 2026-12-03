@@ -1,4 +1,5 @@
-"""Seed 15 realistic, already-triaged complaints (no Mistral calls).
+"""Seed 15 realistic, already-triaged complaints (no AI calls), each pinned
+at its real place (coordinates + area name, `locationSource: "map"`).
 
     python -m app.seed
 
@@ -15,7 +16,7 @@ from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.core.database import mongo
 from app.core.logging import setup_logging
-from app.domain.enums import ComplaintStatus, Urgency
+from app.domain.enums import ComplaintStatus, LocationSource, Urgency
 from app.domain.taxonomy import department_for
 from app.repositories.complaint_repository import ComplaintRepository
 from app.repositories.counter_repository import (
@@ -23,7 +24,12 @@ from app.repositories.counter_repository import (
     TICKET_SEQUENCE_FLOOR,
     CounterRepository,
 )
-from app.schemas.complaint import ComplaintDocument, StatusHistoryEntry
+from app.schemas.complaint import (
+    ComplaintDocument,
+    Coordinates,
+    StatusHistoryEntry,
+    TriageState,
+)
 
 NEW = ComplaintStatus.NEW
 IN_PROGRESS = ComplaintStatus.IN_PROGRESS
@@ -191,9 +197,41 @@ SEED: tuple[SeedComplaint, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class SeedPlace:
+    """Where a seed complaint is: real coordinates of the named place, the
+    area name the reverse geocoder would give, and a plausible AI latency."""
+
+    lat: float
+    lng: float
+    area_name: str
+    triage_latency_ms: int
+
+
+# Same order as SEED (CV-1001..CV-1015).
+SEED_PLACES: tuple[SeedPlace, ...] = (
+    SeedPlace(13.0213, 80.2231, "Saidapet, Chennai", 1180),
+    SeedPlace(13.0502, 80.2121, "Vadapalani, Chennai", 940),
+    SeedPlace(12.9791, 80.2181, "Velachery, Chennai", 1420),
+    SeedPlace(12.9585, 80.2404, "Thoraipakkam, Chennai", 1060),
+    SeedPlace(13.0588, 80.2550, "Thousand Lights, Chennai", 870),
+    SeedPlace(13.0732, 80.1957, "Koyambedu, Chennai", 1230),
+    SeedPlace(13.0889, 80.2035, "Anna Nagar West, Chennai", 990),
+    SeedPlace(13.0339, 80.2668, "Mylapore, Chennai", 1310),
+    SeedPlace(12.9246, 80.1173, "Tambaram, Chennai", 1540),
+    SeedPlace(13.0995, 80.2640, "Pulianthope, Chennai", 1120),
+    SeedPlace(13.0404, 80.2336, "T. Nagar, Chennai", 910),
+    SeedPlace(13.1083, 80.2376, "Perambur, Chennai", 1270),
+    SeedPlace(13.0957, 80.1622, "Ambattur, Chennai", 1050),
+    SeedPlace(12.8342, 79.7036, "Gandhi Road, Kanchipuram", 1380),
+    SeedPlace(12.9990, 80.2717, "Besant Nagar, Chennai", 960),
+)
+assert len(SEED_PLACES) == len(SEED), "every seed complaint needs a place"
+
+
 def build_seed_documents(now: datetime) -> list[ComplaintDocument]:
     documents: list[ComplaintDocument] = []
-    for index, item in enumerate(SEED, start=1):
+    for index, (item, place) in enumerate(zip(SEED, SEED_PLACES, strict=True), start=1):
         created_at = now - timedelta(days=item.days_ago)
         history = [StatusHistoryEntry(status=NEW, at=created_at)]
         for status, hours in item.transitions:
@@ -214,6 +252,16 @@ def build_seed_documents(now: datetime) -> list[ComplaintDocument]:
                 status_history=history,
                 created_at=created_at,
                 updated_at=history[-1].at,
+                triage=TriageState(
+                    source="ai",
+                    pending=False,
+                    attempts=0,
+                    updated_at=created_at,
+                    latency_ms=place.triage_latency_ms,
+                ),
+                coordinates=Coordinates(lat=place.lat, lng=place.lng),
+                location_source=LocationSource.MAP,
+                area_name=place.area_name,
                 version=len(history),
                 seed=True,
             )

@@ -13,7 +13,7 @@ async def test_triage_parses_valid_json(monkeypatch):
             "summary": "Sewage overflow near school",
         }
     )
-    monkeypatch.setattr(triage_mod, "_call_mistral", lambda desc: payload)
+    monkeypatch.setattr(triage_mod, "_call_provider", lambda provider, desc: payload)
 
     result = await triage("sewage overflowing near the school for 3 days")
 
@@ -26,7 +26,7 @@ async def test_triage_parses_valid_json(monkeypatch):
 
 async def test_triage_unknown_category_coerced(monkeypatch):
     payload = json.dumps({"category": "Aliens", "urgency": "High", "summary": "x"})
-    monkeypatch.setattr(triage_mod, "_call_mistral", lambda desc: payload)
+    monkeypatch.setattr(triage_mod, "_call_provider", lambda provider, desc: payload)
 
     result = await triage("something weird")
 
@@ -35,10 +35,10 @@ async def test_triage_unknown_category_coerced(monkeypatch):
 
 
 async def test_triage_malformed_response_falls_back(monkeypatch):
-    def boom(desc):
+    def boom(provider, desc):
         raise RuntimeError("API down")
 
-    monkeypatch.setattr(triage_mod, "_call_mistral", boom)
+    monkeypatch.setattr(triage_mod, "_call_provider", boom)
     desc = "x" * 300
 
     result = await triage(desc)

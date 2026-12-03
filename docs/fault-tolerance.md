@@ -42,11 +42,12 @@ Companion to [`design.md`](./design.md) and [`backend-architecture.md`](./backen
 - [x] ✅ **P0 · S** Record triage provenance on every complaint: `triage: { source: "ai" | "fallback", pending, attempts, updatedAt }`. Old and seeded complaints read as `ai`.
 - [x] ✅ **P0 · M** **Deferred re-triage via the outbox.** On fallback, a `complaint.triage_requested` event is written in the same transaction. `RetriageHandler` retries Mistral with the relay's backoff (`RETRIAGE_MAX_ATTEMPTS`, default 20 ≈ 1 h) and updates category/department/urgency through a compare-and-set that never touches status. On the final attempt it settles as `fallback`. The UI shows an "AI triage pending" badge, and Track re-checks every 15 s.
   - ⚠️ Known gap: a worker crash *during* the final delivery dead-letters the event, so the complaint stays pending. This is covered by the dead-letter replay TODO in §2.3.
-- [ ] ⬜ **P1 · S** **Circuit breaker** around Mistral (open after e.g. 5 consecutive failures, half-open probe after 30 s). While open, skip the call instantly. Requests drop from an 8 s wait to ~0 s during an outage.
-- [ ] ⬜ **P1 · S** Classify errors: retry `429`/`5xx`/timeouts (with jitter, inside the time budget); **don't** retry `401`/`402`/`400` (config/billing problems), and alert on those instead.
+- [x] ✅ **P1 · S** **Per-provider breaker for permanent errors.** `401/402/403/404` put that provider on a cooldown (`TRIAGE_PROVIDER_COOLDOWN_SECONDS`, 600 s), so requests skip it instantly; any config change clears it.
+  - ⬜ Still open: a consecutive-failure breaker for *transient* outages (repeated 5xx/timeouts).
+- [x] ✅ **P1 · S** Classify errors: `429`/`5xx`/timeouts/malformed output move on to the next provider within the time budget; `401/402/403/404` are treated as configuration problems (cooldown + warning log).
 - [ ] ⬜ **P1 · M** Second-level fallback: a lightweight **keyword/rule classifier** (e.g. "sewage", "கழிவுநீர்" → Drainage & Sewage) used when the breaker is open, which beats *General / Low* for most complaints.
 - [ ] ⬜ **P2 · S** Shorter budget on the request path (e.g. 4 s) now that re-triage exists; the async path can afford longer waits.
-- [ ] ⬜ **P2 · M** Model fallback chain (`mistral-small` → alternative model/provider) behind a `TriageProvider` interface.
+- [x] ✅ **P2 · M** **Provider fallback chain**, configured as data (`backend/ai_providers.json` + keys in `.env`, hot-reloaded): Groq → Gemini → Mistral by default, and any OpenAI-compatible API can be added without code. Each complaint records `triage.provider`.
 
 ### 2.2 Database (MongoDB Atlas) — F2, F3, F4
 

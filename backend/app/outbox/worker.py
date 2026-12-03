@@ -28,7 +28,7 @@ async def run_worker() -> None:
     await mongo.initialize()
 
     db = mongo.database
-    relay = OutboxRelay(db, build_default_registry(db), settings)
+    relay = OutboxRelay(db, build_default_registry(db, settings=settings), settings)
 
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
