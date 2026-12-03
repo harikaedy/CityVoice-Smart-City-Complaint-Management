@@ -179,3 +179,13 @@
     flex: 1;
   }
 }
+
+/* Category + optional triage badge (AI pending / auto-categorized). */
+.mc-item__meta li.mc-item__category {
+  flex-wrap: wrap;
+  gap: var(--cv-space-1) var(--cv-space-2);
+}
+
+.mc-item__category svg {
+  flex: none;
+}
