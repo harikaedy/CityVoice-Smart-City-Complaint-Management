@@ -86,3 +86,13 @@
 .empty-state .page-actions {
   justify-content: center;
 }
+
+/* Suspense fallback for lazily loaded routes (e.g. /admin) */
+.page-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cv-space-3);
+  min-height: 40vh;
+  color: var(--cv-text-muted);
+}
